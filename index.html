@@ -113,7 +113,10 @@ table.pt input { width: 100%; text-align: right; padding: 8px 5px; }
 .hint .dev:empty { display: none; }
 /* 選択ダイアログ（中断時など） */
 .modal { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); }
-.modal .box { width: 100%; max-width: 480px; background: #fff; border-radius: 14px; padding: 16px; }
+.modal .box { width: 100%; max-width: 480px; background: #fff; border-radius: 14px; padding: 16px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+/* ウィンドウ（.box）の外の暗い所を触っても、後ろの画面がスクロールしないようにする（ウィンドウの中はスクロールできる） */
+.modal { touch-action: none; overscroll-behavior: contain; }
+html.modal-open, html.modal-open body { overflow: hidden; }
 .modal .msg { font-size: 15px; white-space: pre-wrap; margin-bottom: 6px; }
 .modal .btn.warn { border-color: #f3b4ae; }
 /* 工場・報告書のメニュー */
@@ -355,30 +358,30 @@ const DEFAULT_CONFIG = /*CONFIG_DEFAULT_BEGIN*/{
     {"id":"n03","cat":"検査前確認","base":"計器","text":"PVﾌｨﾙﾀ:# PVﾊﾞｲｱｽ:# 検査時PV:#°C","when":[{"field":"tag","op":"contains","values":["調節計"]}]},
     {"id":"n04","cat":"確認内容","base":"計器","text":"ﾄｰﾀﾙ値：# → #"},
     {"id":"n05","cat":"確認内容","base":"計器","text":"時刻修正実施（#分〇）","choices":["進み","遅れ"]},
-    {"id":"n06","cat":"確認内容","base":"計器","text":"〇での出力確認実施","choices":["ﾏﾆｭｱﾙﾓｰﾄﾞ","SP変更"]},
-    {"id":"n07","cat":"確認内容","base":"調節弁","text":"手動出力により動作確認実施。"},
-    {"id":"n08","cat":"その他","base":"調節弁","text":"#年#月 〇交換済み（客先購入品）","choices":["調節弁","減圧弁","ﾎﾟｼﾞｼｮﾅ","調節計","記録計"]},
-    {"id":"n09","cat":"その他","base":"計器","text":"#年#月 点検作業にて更新済み（客先在庫品）"},
-    {"id":"n10","cat":"その他","base":"計器","text":"#年#月 客先殿保守品の動作確認済"},
-    {"id":"n11","cat":"その他","base":"計器","text":"#年#月 修理済み"},
-    {"id":"n12","cat":"その他","base":"計器","text":"#年#月 検査〇とします","choices":["対象","対象外"]},
+    {"id":"n06","cat":"確認内容","base":"計器","text":"〇での出力確認実施","choices":["ﾏﾆｭｱﾙﾓｰﾄﾞ","SP変更"],"aliases":["※SP変更による制御出力動作確認実施。","※ﾏﾆｭｱﾙﾓｰﾄﾞでの出力確認実施。"]},
+    {"id":"n07","cat":"確認内容","base":"調節弁","text":"手動出力により動作確認実施。","aliases":["KFDB13Y-111122A47-M7差圧調節計(PDIC-951)手動出力により動作確認実施。"]},
+    {"id":"n08","cat":"その他","base":"","text":"#年#月 〇交換済み（客先購入品）","choices":["調節弁","減圧弁","ﾎﾟｼﾞｼｮﾅ","調節計","記録計"],"aliases":["※2024年11月　ﾊﾞﾙﾌﾞ新品　客先購入。","※2021年11月　バルブ更新","※2015年10月　ﾊﾞﾙﾌﾞ新品交換。","※2017年11月 ﾎﾟｼﾞｼｮﾅｰ交換","2021年11月6日C40AからC46Aへ交換"]},
+    {"id":"n09","cat":"その他","base":"計器","text":"#年#月 点検作業にて更新済み（客先在庫品）","aliases":["※2012年11月 3日点検作業にて客先在庫に更新"]},
+    {"id":"n10","cat":"その他","base":"計器","text":"#年#月 客先殿保守品の動作確認済","aliases":["※2019年に客先殿保守品の動作確認済。"]},
+    {"id":"n11","cat":"その他","base":"計器","text":"#年#月 修理済み","aliases":["※修理2000年6月"]},
+    {"id":"n12","cat":"その他","base":"","text":"#年#月 検査〇とします","choices":["対象","対象外"],"aliases":["2018年から検査対象","※2015年度より検査対象外のため検査実施せず。"]},
     {"id":"n13","cat":"結果","base":"調節弁","text":"作動〇（ｽﾄﾛｰｸﾁｪｯｸ）","choices":["良好","不良"]},
-    {"id":"n14","cat":"結果","base":"調節弁","text":"予防保全の観点から、計画的な予算化を推奨します。"},
-    {"id":"n15","cat":"結果","base":"調節弁","text":"ｵｰﾊﾞｰﾎｰﾙ及びﾎﾟｼﾞｼｮﾅｰ交換などの再調整を推奨します。"},
-    {"id":"n16","cat":"結果","base":"調節弁","text":"減圧弁ﾌｨﾙﾀｰ・ﾊﾟｯｷﾝ交換実施"},
-    {"id":"n17","cat":"不具合","base":"調節弁","text":"ただし、信号OFF(#mA)で〇位置(ｽﾌﾟﾘﾝｸﾞの閉切り位置)まで動作する","choices":["全開","全閉"]},
-    {"id":"n18","cat":"不具合","base":"調節弁","text":"#mA入力の際に、閉位置まで動作しない"},
-    {"id":"n19","cat":"不具合","base":"調節弁","text":"開度異常にてｾﾞﾛ・ｽﾊﾟﾝ調整を要す。(#mA入力時#%開度)"},
-    {"id":"n20","cat":"不具合","base":"調節弁","text":"ﾀﾞｲﾔﾌﾗﾑの劣化により、ﾌﾞﾘｰﾄﾞ穴から漏れあり"},
+    {"id":"n14","cat":"結果","base":"調節弁","text":"予防保全の観点から、計画的な予算化を推奨します。","aliases":["予防対策として計画的予算化を推奨します。"]},
+    {"id":"n15","cat":"結果","base":"調節弁","text":"ｵｰﾊﾞｰﾎｰﾙ及びﾎﾟｼﾞｼｮﾅｰ交換などの再調整を推奨します。","aliases":["ｵｰﾊﾞｰﾎｰﾙ・ﾎﾟｼﾞｼｮﾅｰ交換などの再調整を推奨します。"]},
+    {"id":"n16","cat":"結果","base":"","text":"減圧弁ﾌｨﾙﾀｰ・ﾊﾟｯｷﾝ交換実施","aliases":["※減圧弁ﾌｨﾙﾀｰ交換実施","※ﾌｨﾙﾀｰﾊﾟｯｷﾝ交換実施"]},
+    {"id":"n17","cat":"不具合","base":"調節弁","text":"ただし、信号OFF(#mA)で〇位置(ｽﾌﾟﾘﾝｸﾞの閉切り位置)まで動作する","choices":["全開","全閉"],"aliases":["ただし、信号OFF(0mA)で、閉位置(ｽﾌﾟﾘﾝｸﾞの閉切り位置)まで動作する。"]},
+    {"id":"n18","cat":"不具合","base":"調節弁","text":"#mA入力の際に、閉位置まで動作しない","aliases":["※4mA入力の際に、閉位置まで動作せず。"]},
+    {"id":"n19","cat":"不具合","base":"調節弁","text":"開度異常にてｾﾞﾛ・ｽﾊﾟﾝ調整を要す。(#mA入力時#%開度)","aliases":["※開度異常にてｾﾞﾛ・ｽﾊﾟﾝ調整を要す。（4mA入力時80％開度）"]},
+    {"id":"n20","cat":"不具合","base":"調節弁","text":"ﾀﾞｲﾔﾌﾗﾑの劣化により、ﾌﾞﾘｰﾄﾞ穴から漏れあり","aliases":["ﾀﾞｲﾔﾌﾗﾑの劣化により、ﾌﾞﾘｰﾄﾞ穴から漏れあり。"]},
     {"id":"n21","cat":"不具合","base":"調節弁","text":"UP/DOWN動作時に、ﾛｯﾄ棒のきしみ音有を確認"},
-    {"id":"n22","cat":"不具合","base":"調節弁","text":"ﾎﾟｼﾞｼｮﾅ2次側ｹﾞｰｼﾞ #kPa以下で引っかかり確認"},
-    {"id":"n23","cat":"不具合","base":"調節弁","text":"ﾎﾟｼﾞｼｮﾅ不良のため、常時CLOSEとなる"},
-    {"id":"n24","cat":"不具合","base":"調節弁","text":"開度計表示部窓破損"},
-    {"id":"n25","cat":"不具合","base":"計器","text":"ENTERｷｰ,DISPｷｰ,矢印ｷｰの反応が鈍い状態です。","when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
-    {"id":"n26","cat":"不具合","base":"計器","text":"本器は操作を行う機会が少ないため、現時点で運用上の問題はありません。"},
-    {"id":"n27","cat":"その他","base":"計器","text":"ﾒｰｶｰ販売終了製品のため、同形式でのご購入はできません。","aliases":["※ﾒｰｶｰ廃番機種のため同形式の購入は出来ません。"],"when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
-    {"id":"n28","cat":"その他","base":"計器","text":"また、製造中止から10年以上経過しているため、修理対応も終了しております。","aliases":["また、製造中止後10年以上経過しているため修理不可となります。"],"when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
-    {"id":"n29","cat":"その他","base":"計器","text":"なお、代替機種もございません。"}
+    {"id":"n22","cat":"不具合","base":"調節弁","text":"ﾎﾟｼﾞｼｮﾅ2次側ｹﾞｰｼﾞ #kPa以下で引っかかり確認","aliases":["※ﾎﾟｼﾞｼｮﾅ2次側ｹﾞｰｼﾞ　100kPa以下で引っかかり"]},
+    {"id":"n23","cat":"不具合","base":"調節弁","text":"ﾎﾟｼﾞｼｮﾅ不良のため、常時CLOSEとなる","aliases":["※ﾎﾟｼﾞｼｮﾅｰ不良のため、常時CLOSEとなる。"]},
+    {"id":"n24","cat":"不具合","base":"調節弁","text":"開度計表示部窓破損","aliases":["※開度計表示部窓破損。"]},
+    {"id":"n25","cat":"不具合","base":"計器","text":"ENTERｷｰ,DISPｷｰ,矢印ｷｰの反応が鈍い状態です。","when":[{"field":"model","op":"startsWith","values":["C40A"]}],"aliases":["※ENTERｷｰ，DISPｷｰ,矢印ｷｰが効きにくい"]},
+    {"id":"n26","cat":"不具合","base":"計器","text":"本器は操作を行う機会が少ないため、現時点で運用上の問題はありません。","aliases":["（本器は操作する事がほとんど無いため、現状問題無し。）"]},
+    {"id":"n27","cat":"その他","base":"計器","text":"ﾒｰｶｰ販売終了製品のため、同形式でのご購入はできません。","aliases":["※ﾒｰｶｰ廃番機種のため同形式の購入は出来ません。","※ﾒｰｶｰ製造中止製品のため同形式の購入は出来ません。","※ﾒｰｶｰ廃盤機種のため同形式の購入は出来ません。"]},
+    {"id":"n28","cat":"その他","base":"計器","text":"また、製造中止から10年以上経過しているため、修理対応も終了しております。","aliases":["また、製造中止後10年以上経過しているため修理不可となります。"]},
+    {"id":"n29","cat":"その他","base":"計器","text":"なお、代替機種もございません。","aliases":["代替機種もございません。"]}
   ]
 }/*CONFIG_DEFAULT_END*/;
 // 条件に使える項目。tag＝貴社計器番号（一覧の見出し：計器は貴社計器番号、調節弁は調節弁番号、タッチパネルは設置場所＋タッチパネル）、plant＝工場名
@@ -550,6 +553,8 @@ const saveDrafts = () => store.set('drafts', drafts);
 const getDev = id => devices.find(d => d.id === id);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const hm = s => s ? String(s).slice(5, 16).replace('-', '/') : '';
+// 年も入れた日時（例 2026/11/27 10:26）。画面の「更新」に使う
+const ymdhm = s => s ? String(s).slice(0, 16).replace(/-/g, '/') : '';
 const isNum = v => v !== null && v !== '' && !isNaN(+v);
 const fmt = v => v == null || v === '' ? '' : isNum(v) ? String(+(+v).toFixed(4)) : String(v);
 
@@ -881,11 +886,24 @@ const clockRest = line => String(line).replace(CLOCK_NOTE_RE, '').replace(/^[\s�
 const isNewAuto = line => autoKind(line) === 'clock' ? /^時刻修正実施[（(]/.test(String(line).trim()) && !/※/.test(line)
   : !/[：℃]|検査時PV（|PVﾊﾞｲｱｽ（/.test(line);   // 前の書き方は全角の：・℃・（CH1）。CH の名前の中の全角の空白などは問わない
 // 前の文から、定型文の # に入れる数字（順番に）と 〇 の選択肢（文に含まれるもの）を拾う
+//   ・定型文の文に最初から入っている数字（例「ﾎﾟｼﾞｼｮﾅ2次側」の 2）は飛ばす（数字の並びが合うとき）
+//   ・選択肢は、文に含まれるもののうち一番長いもの（「対象外」の文で「対象」を選ばないように）
 function guessVals(t, line) {
   const s = String(line).normalize('NFKC');
   const nums = s.match(/\d+(\.\d+)?/g) || [];
+  // 定型文の数字の並び（'#'＝入れる所、それ以外＝文に入っている数字）
+  const seq = [];
+  tplParts(t).forEach(p => { if (p === '#') seq.push('#'); else if (p !== '〇') (String(p).normalize('NFKC').match(/\d+(\.\d+)?/g) || []).forEach(x => seq.push(x)); });
+  let slots;
+  if (nums.length === seq.length) slots = nums.filter((_, i) => seq[i] === '#');   // 並びが合う：入れる所の数字だけ
+  else {
+    // 並びが合わない：文に入っている数字を1つずつ取り除いた残りを、順番に使う
+    const lit = seq.filter(x => x !== '#');
+    slots = nums.filter(x => { const i = lit.indexOf(x); if (i >= 0) { lit.splice(i, 1); return false; } return true; });
+  }
   let k = 0;
-  return tplParts(t).filter(p => p === '#' || p === '〇').map(p => p === '#' ? (nums[k++] || '') : ((t.choices || []).find(c => s.includes(String(c).normalize('NFKC'))) || ''));
+  const pick = () => { const ch = (t.choices || []).filter(c => s.includes(String(c).normalize('NFKC'))); return ch.sort((a, b) => String(b).length - String(a).length)[0] || ''; };
+  return tplParts(t).filter(p => p === '#' || p === '〇').map(p => p === '#' ? (slots[k++] || '') : pick());
 }
 function noteJudge(d, line) {
   const m = tplMatch(d, line);
@@ -973,7 +991,8 @@ function pickTemplate(d, pre) {
         // 「#年」「#月」「#日」は日付の欄：空なら今日の日付を入れておく（書き換えられる）
         const next = String(parts[j + 1] || '');
         const dateKey = p === '#' ? (/^年/.test(next) ? '年' : /^月/.test(next) ? '月' : /^日/.test(next) ? '日' : '') : '';
-        if (dateKey && !v) v = String(dateKey === '年' ? now.getFullYear() : dateKey === '月' ? now.getMonth() + 1 : now.getDate());
+        //   （前回の記事から入れるとき・直すときは、前の文の値を使い、空でも今日の日付は入れない）
+        if (dateKey && !v && !pre) v = String(dateKey === '年' ? now.getFullYear() : dateKey === '月' ? now.getMonth() + 1 : now.getDate());
         if (p === '〇' && (t.choices || []).length) return `<label>選ぶ<select data-tv="${i}">${['', ...t.choices].map(c => `<option value="${h(c)}" ${c === v ? 'selected' : ''}>${c ? h(c) : '（選択）'}</option>`).join('')}</select></label>`;
         return `<label>${p === '〇' ? '入れる言葉' : dateKey || '値 ' + (i + 1)}<input data-tv="${i}" value="${h(v)}" autocomplete="off" ${dateKey ? 'inputmode="numeric"' : ''}></label>`;
       }).filter(Boolean);
@@ -1044,7 +1063,8 @@ async function noteAction(act, n) {
     const hasSlot = tplParts(j.t).some(p => p === '#' || p === '〇');
     const out = j.kind === 'tpl' ? line.trim() : hasSlot ? await pickTemplate(d, { t: j.t, vals: j.vals }) : j.t.text;
     if (out == null) return;
-    editDraft(data => { setNoteLines(data, noteLinesOf(data).concat([out])); data.prevConv = [...new Set((data.prevConv || []).concat([n]))].sort((a, b) => a - b); });
+    // 同じ文がもう記事にあれば足さない（例：「減圧弁ﾌｨﾙﾀｰ交換実施」と「ﾌｨﾙﾀｰﾊﾟｯｷﾝ交換実施」は、どちらも「減圧弁ﾌｨﾙﾀｰ・ﾊﾟｯｷﾝ交換実施」になる）
+    editDraft(data => { const L = noteLinesOf(data); if (!L.includes(out)) L.push(out); setNoteLines(data, L); data.prevConv = [...new Set((data.prevConv || []).concat([n]))].sort((a, b) => a - b); });
     return;
   }
   else if (act === 'nedit') {
@@ -1713,7 +1733,7 @@ function itemButton(d) {
   const s = localStatus(d);
   const mine = d.status === ST.WORK && d.worker === cfg.name;
   return `<button class="item ${mine ? 'mine' : ''}" data-act="open" data-id="${h(d.id)}">
-    ${(notes[d.id] || {}).flag ? '<i class="flagtab"></i>' : ''}<div class="main"><div class="tag">${h(d.tag)}</div><div class="sub">${h(d.title)}${d.kind !== KIND.TOUCH && d.info && d.info.loc ? '（' + h(d.info.loc) + '）' : ''}</div></div>
+    ${flagOn(d) ? '<i class="flagtab"></i>' : ''}<div class="main"><div class="tag">${h(d.tag)}</div><div class="sub">${h(d.title)}${d.kind !== KIND.TOUCH && d.info && d.info.loc ? '（' + h(d.info.loc) + '）' : ''}</div></div>
     <span class="right"><span class="badge st-${s.cls}">${h(s.text)}</span>${sealSwitch(d)}</span></button>`;
 }
 
@@ -1800,7 +1820,7 @@ function renderPlants() {
     <div class="sect">過去点検データ</div>
     <button class="menu" data-act="archs"><div class="main"><div class="name">過去点検データ</div>
       <div class="sub">点検完了にした工場（見るだけ）${archives.length ? '　' + archives.length + ' 件' : '　まだありません'}</div></div><span class="chev">›</span></button>
-    <div class="muted">更新 ${h(hm(fetchedAt))}</div>
+    <div class="muted">更新 ${h(ymdhm(fetchedAt))}</div>
     <button class="btn" data-act="refresh">一覧を更新</button>
     <button class="btn" data-act="logout" style="margin-top:24px">名前を変更する</button>
     <button class="btn warn" data-act="resetdata">データ初期化</button>`;
@@ -1816,7 +1836,7 @@ function renderLocs() {
     ${files.map(f => menuItem('loc', f, fileLabel(f), inPlant.filter(d => fileOf(d) === f))).join('')}
     ${menuItem('loc', ALL, 'すべての機器', inPlant)}
     ${memoSection(view.plant)}
-    <div class="muted">更新 ${h(hm(fetchedAt))}</div>
+    <div class="muted">更新 ${h(ymdhm(fetchedAt))}</div>
     <button class="btn" data-act="refresh">一覧を更新</button>
     <button class="btn warn" data-act="closeplant" style="margin-top:24px">この工場の点検を完了する（過去点検データへ）</button>`;
 }
@@ -1897,7 +1917,7 @@ function renderArch() {
     const list = arch.devices.filter(d => view.archLoc === ALL || fileOf(d) === view.archLoc).sort((a, b) => byName(a.sheet || '', b.sheet || ''));
     $('#app').innerHTML = `${head}${list.map(d => {
       const b = archBadge(d);
-      return `<button class="item" data-act="archdev" data-id="${h(d.id)}"><div class="main"><div class="tag">${h(d.tag)}</div><div class="sub">${h(d.title)}${d.kind !== KIND.TOUCH && d.info && d.info.loc ? '（' + h(d.info.loc) + '）' : ''}</div></div>
+      return `<button class="item" data-act="archdev" data-id="${h(d.id)}">${flagOn(d) ? '<i class="flagtab"></i>' : ''}<div class="main"><div class="tag">${h(d.tag)}</div><div class="sub">${h(d.title)}${d.kind !== KIND.TOUCH && d.info && d.info.loc ? '（' + h(d.info.loc) + '）' : ''}</div></div>
         <span class="right"><span class="badge st-${b.cls}">${h(b.text)}</span>${photoCount[d.id] ? `<span class="muted" style="font-size:11px">写真 ${photoCount[d.id]}</span>` : ''}</span></button>`;
     }).join('')}`;
     return;
@@ -2143,7 +2163,7 @@ function renderList() {
     ${progress(scope)}
     <div class="filters" style="margin-top:10px">${Object.entries(FILTERS).map(([k, v]) => `<button class="${view.filter === k ? 'on' : ''}" data-act="filter" data-f="${k}">${v}</button>`).join('')}</div>
     <input class="search" id="q" type="search" placeholder="計器番号・調節弁番号・名称で検索" value="${h(view.q)}">
-    <div class="muted">未着手 ${counts[ST.TODO]} ／ 作業中 ${counts[ST.WORK]} ／ 完了 ${counts[ST.DONE]}　<span>更新 ${h(hm(fetchedAt))}</span></div>
+    <div class="muted">未着手 ${counts[ST.TODO]} ／ 作業中 ${counts[ST.WORK]} ／ 完了 ${counts[ST.DONE]}　<span>更新 ${h(ymdhm(fetchedAt))}</span></div>
     <div id="results">${listResults(scope)}</div>
     <button class="btn" data-act="refresh">一覧を更新</button>`;
 }
@@ -2185,7 +2205,7 @@ function infoCard(d) {
 // ---- 機器メモ・フラグ（全員で共有。Excelには書かない。データ初期化しても消えない）----
 function flagButton(d) {
   if (PREVIEW || view.screen === 'archDetail') return '';
-  const on = !!(notes[d.id] || {}).flag;
+  const on = flagOn(d);
   return `<button type="button" class="flagbtn ${on ? 'on' : ''}" data-act="flag">${on ? 'フラグ中' : 'フラグ'}</button>`;
 }
 
@@ -2234,12 +2254,18 @@ async function saveDevMemo(force) {
   }
 }
 
+// フラグは年度ごと（2026年度のフラグは 2027年度の一覧には出ない）。flags＝{ 年度: { at, by } }。年度ごとに分ける前のサーバーは flag（true/false）だけ
+const flagYear = d => String((d.info && d.info.year) || '');
+function flagOn(d) {
+  const n = notes[d.id] || {};
+  return n.flags ? !!n.flags[flagYear(d)] : !!n.flag;
+}
 async function toggleFlag() {
   const d = getDev(view.id);
   if (!d) return;
-  const flag = !(notes[d.id] || {}).flag;
+  const flag = !flagOn(d);
   try {
-    const j = await withBusy(flag ? 'フラグを付けています…' : 'フラグを外しています…', () => api('setFlag', { id: d.id, tag: d.tag, plant: d.plant, flag }));
+    const j = await withBusy(flag ? 'フラグを付けています…' : 'フラグを外しています…', () => api('setFlag', { id: d.id, tag: d.tag, plant: d.plant, flag, year: flagYear(d) }));
     notes[d.id] = j.note;
     store.set('notes', notes);
     renderDetail();
@@ -2962,6 +2988,19 @@ function onEdit(e) {
   if (view.showMissing) markMissing();
 }
 document.addEventListener('input', onEdit);
+// ウィンドウ（.modal）が出ている間は、後ろの画面を固定する（外を触って後ろがスクロールし、ウィンドウが動かせなくなるのを防ぐ）
+(function () {
+  let locked = false, y = 0;
+  const sync = () => {
+    const open = !!document.querySelector('body > .modal');
+    if (open === locked) return;
+    locked = open;
+    const b = document.body.style;
+    if (open) { y = window.scrollY; document.documentElement.classList.add('modal-open'); b.position = 'fixed'; b.top = `-${y}px`; b.left = '0'; b.right = '0'; }
+    else { document.documentElement.classList.remove('modal-open'); b.position = ''; b.top = ''; b.left = ''; b.right = ''; window.scrollTo(0, y); }
+  };
+  new MutationObserver(sync).observe(document.body, { childList: true });
+})();
 // 写真を選んだ（撮った）とき
 document.addEventListener('change', async e => {
   const t = e.target;
