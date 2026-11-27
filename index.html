@@ -958,15 +958,24 @@ function pickTemplate(d, pre) {
           `<button type="button" class="tplitem" data-tpl="${h(t.id)}">${tplParts(t).map(p => p === '#' ? '<i>＿</i>' : p === '〇' ? '<i>〇</i>' : h(p)).join('')}</button>`).join('')}`).join('') || '<p class="muted">この機器の定型文はありません。「その他（自由入力）」を使ってください。</p>'}
         <button class="btn" data-x="cancel">キャンセル</button></div>`;
     };
+    // 今入力している定型文（画面の要素に印を付けると、画面のどこを押しても「定型文を選んだ」と扱われ、
+    //   選択欄を開く前に画面が作り直されていたため、ここに覚えておく）
+    let curT = null;
     const showBuilder = (t, vals) => {
+      curT = t;
       const parts = tplParts(t);
+      const now = new Date();
       let k = 0;
-      const fields = parts.map(p => {
+      const fields = parts.map((p, j) => {
         if (p !== '#' && p !== '〇') return null;
         const i = k++;
-        const v = vals[i] || '';
+        let v = vals[i] || '';
+        // 「#年」「#月」「#日」は日付の欄：空なら今日の日付を入れておく（書き換えられる）
+        const next = String(parts[j + 1] || '');
+        const dateKey = p === '#' ? (/^年/.test(next) ? '年' : /^月/.test(next) ? '月' : /^日/.test(next) ? '日' : '') : '';
+        if (dateKey && !v) v = String(dateKey === '年' ? now.getFullYear() : dateKey === '月' ? now.getMonth() + 1 : now.getDate());
         if (p === '〇' && (t.choices || []).length) return `<label>選ぶ<select data-tv="${i}">${['', ...t.choices].map(c => `<option value="${h(c)}" ${c === v ? 'selected' : ''}>${c ? h(c) : '（選択）'}</option>`).join('')}</select></label>`;
-        return `<label>${p === '〇' ? '入れる言葉' : '値'} ${i + 1}<input data-tv="${i}" value="${h(v)}" autocomplete="off"></label>`;
+        return `<label>${p === '〇' ? '入れる言葉' : dateKey || '値 ' + (i + 1)}<input data-tv="${i}" value="${h(v)}" autocomplete="off" ${dateKey ? 'inputmode="numeric"' : ''}></label>`;
       }).filter(Boolean);
       el.innerHTML = `<div class="box"><div class="tplhead"><b>${h(t.cat || '定型文')}</b><button type="button" class="tplx" data-x="cancel">✕ 閉じる</button></div>
         <div class="tplprev" id="tplprev"></div>
@@ -976,23 +985,25 @@ function pickTemplate(d, pre) {
       const read = () => [...el.querySelectorAll('[data-tv]')].map(x => x.value.trim());
       const upd = () => { el.querySelector('#tplprev').textContent = tplFill(t, read().map((x, i) => x || (parts.filter(p => p === '#' || p === '〇')[i] === '#' ? '＿' : '〇'))); };
       el.oninput = upd; el.onchange = upd; upd();
-      el.dataset.tpl = t.id;
-      const first = el.querySelector('[data-tv]'); if (first && first.tagName === 'INPUT') first.focus();
+      // 最初の空の入力欄にカーソルを置く（日付が入っている欄は飛ばす。選択欄はキーボードを出さない）
+      const first = [...el.querySelectorAll('input[data-tv]')].find(x => !x.value); if (first) first.focus();
     };
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-tpl],[data-x]');
       if (!b && e.target === el) return done(null);
       if (!b) return;
       if (b.dataset.x === 'cancel') return done(null);
-      if (b.dataset.x === 'back') return showList();
+      if (b.dataset.x === 'back') { curT = null; return showList(); }
       if (b.dataset.x === 'ok') {
-        const t = noteTpls().find(x => x.id === el.dataset.tpl);
+        const t = curT;
+        if (!t) return;
         const vals = [...el.querySelectorAll('[data-tv]')].map(x => x.value.trim());
         if (vals.some(v => !v) && !confirm('空欄があります。このまま入れますか？')) return;
         return done(tplFill(t, vals));
       }
-      if (b.dataset.tpl) {
+      if (b.dataset.tpl && !curT) {
         const t = list.find(x => x.id === b.dataset.tpl);
+        if (!t) return;
         if (!tplParts(t).some(p => p === '#' || p === '〇')) return done(t.text);  // 入れる値の無い定型文はそのまま
         showBuilder(t, []);
       }
