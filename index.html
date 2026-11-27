@@ -647,6 +647,16 @@ async function netTask(fn) {
   try { return await fn(); } finally { netBusy--; renderNet(); }
 }
 
+// サーバーの日時（「2026-11-27 09:48:21.439」日本時間、または日付になった値「Sat Nov 07 2026 11:03:46 GMT+0900」）を時刻（ミリ秒）に。読めなければ 0
+function tsOf(s) {
+  const v = String(s || '').trim();
+  if (!v) return 0;
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?/);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5], +(m[6] || 0), +((m[7] || '0') + '00').slice(0, 3));
+  const t = Date.parse(v.replace(/\s*\([^)]*\)\s*$/, ''));
+  return isNaN(t) ? 0 : t;
+}
+
 async function refresh(quiet) {
   try {
     const j = await netTask(() => api('list', {}));
@@ -665,10 +675,13 @@ async function refresh(quiet) {
       Object.keys(old).forEach(id => {
         const o = old[id], n = notes[id] || {};
         //   （送信中でも 2 分たっても返事が無いものは、失敗とみなしてサーバーの内容に従う）
+        //   日時は文字のまま比べず、時刻に直して比べる（スプレッドシートで日付になった値「Sat Nov 07 2026 …」が
+        //   いつも新しいと判定され、外れたシールが iPhone に残り続けた不具合の対策）
+        const now = tsOf(j.now);
         const pend = o && o.sealPending && Date.now() - (o.sealPendingAt || 0) < 120000;
-        if (o && (pend || (o.sealAt && String(o.sealAt) > String(j.now || '')))) notes[id] = Object.assign({}, n, { seal: o.seal, sealAt: o.sealAt, sealBy: o.sealBy }, pend ? { sealPending: true, sealPendingAt: o.sealPendingAt } : {});
+        if (o && (pend || (now && tsOf(o.sealAt) > now))) notes[id] = Object.assign({}, n, { seal: o.seal, sealAt: o.sealAt, sealBy: o.sealBy }, pend ? { sealPending: true, sealPendingAt: o.sealPendingAt } : {});
         // タッチパネル時刻の元も同じ考え方（送信中・一覧より後に記録したものだけ残す）
-        if (o && ((o.clockSrcPending && Object.keys(o.clockSrcPending).length) || (o.clockSrcAt && String(o.clockSrcAt) > String(j.now || '')))) notes[id] = Object.assign({}, notes[id] || {}, { clockSrc: o.clockSrc, clockSrcAt: o.clockSrcAt, clockSrcBy: o.clockSrcBy, clockSrcPending: o.clockSrcPending });
+        if (o && ((o.clockSrcPending && Object.keys(o.clockSrcPending).length) || (now && tsOf(o.clockSrcAt) > now))) notes[id] = Object.assign({}, notes[id] || {}, { clockSrc: o.clockSrc, clockSrcAt: o.clockSrcAt, clockSrcBy: o.clockSrcBy, clockSrcPending: o.clockSrcPending });
       });
       store.set('notes', notes);
     }
@@ -861,6 +874,12 @@ function noteDice(a, b) {
   return 2 * c / (A.size + B.size);
 }
 const isAutoNote = line => /PVﾌｨﾙﾀ|PVﾊﾞｲｱｽ|検査時PV|^[\s　]*CH\d+[：:]/.test(line) || CLOCK_NOTE_RE.test(line);
+// 自動の文のうち、どの欄から入るか（pv＝PV欄、clock＝時刻合わせ欄）と、定型文の書き方（半角の:、°C、時刻修正実施）になっているか
+const autoKind = line => CLOCK_NOTE_RE.test(line) ? 'clock' : 'pv';
+// 時刻合わせの文と同じ行にあるほかの文（例：「※ﾊﾞｯﾃﾘｰ交換実施　※時計設定9分遅れ」の「※ﾊﾞｯﾃﾘｰ交換実施」）
+const clockRest = line => String(line).replace(CLOCK_NOTE_RE, '').replace(/^[\s　]+|[\s　]+$/g, '');
+const isNewAuto = line => autoKind(line) === 'clock' ? /^時刻修正実施[（(]/.test(String(line).trim()) && !/※/.test(line)
+  : !/[：℃]|検査時PV（|PVﾊﾞｲｱｽ（/.test(line);   // 前の書き方は全角の：・℃・（CH1）。CH の名前の中の全角の空白などは問わない
 // 前の文から、定型文の # に入れる数字（順番に）と 〇 の選択肢（文に含まれるもの）を拾う
 function guessVals(t, line) {
   const s = String(line).normalize('NFKC');
@@ -887,8 +906,11 @@ function noteLinesHtml(d, data, editable) {
   const dis = editable ? '' : 'disabled';
   return lines.length ? lines.map((l, n) => {
     const j = noteJudge(d, l);
-    // 定型文で作った行には印を付けない。自動の文は「自動」、それ以外は「定型文外」（言い換え・似た定型文があれば、押すと置き換えられる）
-    const badge = j.kind === 'tpl' ? '' : `<span class="nbadge ${j.kind === 'auto' ? 'auto' : 'out'}">${j.kind === 'auto' ? '自動' : '定型文外'}</span>`;
+    // 定型文で作った行には印を付けない。PV・時刻合わせの欄から定型文の書き方で作った行は「定型文（自動）」、
+    //   前の書き方のままの PV・時刻合わせの行と、それ以外の行は「定型文外」（言い換え・似た定型文があれば、押すと置き換えられる）
+    const ok = j.kind === 'auto' && isNewAuto(l);
+    const badge = j.kind === 'tpl' ? '' : ok ? '<span class="nbadge tpl">定型文（自動）</span>'
+      : `<span class="nbadge out">定型文外${j.kind === 'auto' ? `（${autoKind(l) === 'clock' ? '時刻合わせ欄' : 'PV欄'}に入れると直ります）` : ''}</span>`;
     return `<div class="nline"><button type="button" class="nt" data-act="nedit" data-n="${n}" ${dis}>${badge}${h(l)}</button>
       ${editable ? `<button type="button" class="nb" data-act="nup" data-n="${n}" ${n ? '' : 'disabled'} aria-label="上へ">↑</button><button type="button" class="nb del" data-act="ndel" data-n="${n}" aria-label="削除">×</button>` : ''}</div>`;
   }).join('') : '<p class="muted" style="margin:4px 0">まだありません</p>';
@@ -901,10 +923,17 @@ function noteSection(d, data, editable) {
   const prevRow = (l, n) => {
     const j = noteJudge(d, l);
     const done = conv.has(n);
-    const lab = done ? '<span class="nbadge tpl">定型文で入れ済み</span>' : `<span class="nbadge ${j.kind === 'tpl' ? 'tpl' : j.kind === 'auto' ? 'auto' : j.kind === 'none' ? 'out' : 'near'}">${JUDGE_LABEL[j.kind]}</span>`;
-    const near = !done && (j.kind === 'alias' || j.kind === 'similar') ? `<div class="nnear">→ ${h(tplFill(j.t, j.vals.map((v, i) => v || '＿')))}</div>` : '';
+    // PV・時刻合わせの行は、その欄に入れると定型文の書き方で自動で入る（前回の文をそのまま入れると定型文外になるので、ボタンは欄へ移動）
+    const ak = j.kind === 'auto' ? autoKind(l) : '';
+    const autoName = ak === 'clock' ? '時刻合わせ欄' : 'PV欄';
+    const lab = done ? '<span class="nbadge tpl">定型文で入れ済み</span>'
+      : j.kind === 'auto' ? `<span class="nbadge tpl">定型文（${autoName}で自動）</span>`
+      : `<span class="nbadge ${j.kind === 'tpl' ? 'tpl' : j.kind === 'none' ? 'out' : 'near'}">${JUDGE_LABEL[j.kind]}</span>`;
+    const near = !done && (j.kind === 'alias' || j.kind === 'similar') ? `<div class="nnear">→ ${h(tplFill(j.t, j.vals.map((v, i) => v || '＿')))}</div>`
+      : !done && j.kind === 'auto' ? `<div class="nnear">→ ${autoName}に入力すると、定型文の書き方で記事に入ります${ak === 'pv' && /^[\s　]*CH\d/.test(l) ? '（CH の名前はここから引き継ぎます）' : ''}</div>` : '';
     const btns = !editable || done ? '' : j.kind === 'tpl' ? `<button type="button" class="nb" data-act="nprevtpl" data-n="${n}">記事に入れる</button>`
       : j.kind === 'alias' || j.kind === 'similar' ? `<button type="button" class="nb pri" data-act="nprevtpl" data-n="${n}">定型文で入れる</button><button type="button" class="nb" data-act="nprev" data-n="${n}">そのまま</button>`
+      : j.kind === 'auto' ? `<button type="button" class="nb pri" data-act="ngoto" data-to="${ak}">${autoName}へ</button>${ak === 'clock' && clockRest(l) ? `<button type="button" class="nb" data-act="nprevrest" data-n="${n}">ほかの文を入れる</button>` : ''}`
       : `<button type="button" class="nb" data-act="nprev" data-n="${n}">記事に入れる</button>`;
     return `<div class="nline prev"><div class="nt">${lab}${h(l)}${near}</div><div class="nbs">${btns}</div></div>`;
   };
@@ -995,6 +1024,7 @@ async function noteAction(act, n) {
   if (act === 'nadd') v = await pickTemplate(d);
   else if (act === 'nfree') { v = await askText('記事に入れる文（その他・自由入力）', ''); if (v != null) v = v.trim(); }
   else if (act === 'nprev') v = String(((d.info.prev && d.info.prev.note) || [])[n] || '').trim();
+  else if (act === 'nprevrest') v = clockRest(((d.info.prev && d.info.prev.note) || [])[n] || '');
   else if (act === 'nprevtpl') {
     // 前回の文を定型文で入れる（同じ形はそのまま、言い換え・似ているは定型文の入力画面を、前回の数字を入れた状態で開く）
     const line = ((d.info.prev && d.info.prev.note) || [])[n];
@@ -2788,7 +2818,13 @@ document.addEventListener('click', async e => {
   else if (act === 'archreopen') reopenArchive();
   else if (act === 'closeplant') closePlant();
   else if (act === 'photo') showPhoto(b.dataset.id, b.dataset.pid);
-  else if (['nadd', 'nfree', 'nprev', 'nprevtpl', 'nedit', 'nup', 'ndel', 'nprevmemo'].includes(act)) noteAction(act, +b.dataset.n);
+  else if (['nadd', 'nfree', 'nprev', 'nprevrest', 'nprevtpl', 'nedit', 'nup', 'ndel', 'nprevmemo'].includes(act)) noteAction(act, +b.dataset.n);
+  else if (act === 'ngoto') {
+    // 前回の記事の PV・時刻合わせの行から、その入力欄へ移動する
+    const el = b.dataset.to === 'clock' ? $('[data-k="clock.done"]') : document.querySelector('.grid2.pv input:not([disabled])') || $('.grid2.pv');
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el.focus && el.tagName === 'INPUT') setTimeout(() => el.focus(), 300); }
+    else alert('この機器には、その入力欄がありません（機器種類の設定で出していません）。');
+  }
   else if (act === 'jst') showJst();
   else if (act === 'pvna') {
     const path = b.dataset.path;
