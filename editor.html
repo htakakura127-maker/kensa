@@ -212,6 +212,7 @@ async function reclassify() {
   S.classPub = await classify(effPublished());
   // シリーズの表は入力欄があるので作り直さない（入力中の文字が消えるため）。数だけ右の表で更新する。履歴は作り直さない（サーバーに聞き直さない）
   if (S.tab === 'series') { renderLeft(); renderSeriesLive(); }
+  else if (S.tab === 'notes') { renderLeftSoon(); renderNotesLive(); }
   else if (S.tab === 'types') { renderLeft(); renderMidLive(); }
   renderPvDevices();
 }
@@ -292,6 +293,7 @@ function renderLeft() {
   const tabs = `<div class="tabs"><button class="${S.tab === 'types' ? 'on' : ''}" data-act="tab" data-t="types">機器種類</button>
     <button class="${S.tab === 'customs' ? 'on' : ''}" data-act="tab" data-t="customs">追加した要素</button>
     <button class="${S.tab === 'series' ? 'on' : ''}" data-act="tab" data-t="series">手順と画像</button>
+    <button class="${S.tab === 'notes' ? 'on' : ''}" data-act="tab" data-t="notes">記事の定型文</button>
     <button class="${S.tab === 'history' ? 'on' : ''}" data-act="tab" data-t="history">履歴</button></div>`;
   const pubTypes = (effPublished() || {}).types || [];
   // 様式（計器・タッチパネル・調節弁）ごとにまとめ、› を押すと中の種類を開く（判定の順は様式の中の上から順）
@@ -313,6 +315,7 @@ function renderLeft() {
     ${S.tab === 'customs' ? customsListHtml() : ''}
     ${S.tab === 'series' ? seriesHtml() : ''}
     ${S.tab === 'photos' ? photosLeftHtml() : ''}
+    ${S.tab === 'notes' ? notesLeftHtml() : ''}
     ${S.tab === 'history' ? '<div id="hist"><p class="muted">読み込み中…</p></div>' : ''}</div>`;
   if (S.tab === 'history') renderHistory();
 }
@@ -335,6 +338,7 @@ function renderMid() {
   if (!S.loaded) return;
   if (S.tab === 'series') { $('#mid').innerHTML = seriesMidHtml(); showStaticAll(); return; }
   if (S.tab === 'photos') { $('#mid').innerHTML = photosMidHtml(); return; }
+  if (S.tab === 'notes') { $('#mid').innerHTML = notesMidHtml(); return; }
   if (S.tab === 'customs') { $('#mid').innerHTML = customMidHtml(); return; }
   if (S.tab === 'history') { $('#mid').innerHTML = `<div class="card"><h2>履歴について</h2><p class="muted">本番に反映するたびに新しい版として残ります。「この版に戻す」で、その版をすぐ本番にできます（iPhone は次に一覧を更新したときに切り替わります）。「編集に読み込む」は下書きに読み込むだけで、本番は変わりません。</p></div>`; return; }
   const t = S.draft.types[S.sel];
@@ -702,6 +706,104 @@ function renderCustomLive() {
   const i = $('#cu-info'); if (i) i.innerHTML = customInfo(c).replace('class="info"', 'class="info" style="margin-left:0"');
 }
 
+// ---- 記事の定型文（iPhone の記事欄で選ぶ文。# は入力、〇 は選択肢から選ぶ）----
+//   設定の notes。まだ作っていなければアプリの初期値（CSV「記事_文字列一覧」の1～30行目から作ったもの）を使う
+S.nt = { sel: 0 };
+const NOTE_CATS = ['検査前確認', '確認内容', '結果', '不具合', 'その他'];
+const curNotes = () => S.draft.notes || (S.defs.defaults && S.defs.defaults.notes) || [];
+const ensureNotes = () => { if (!S.draft.notes) S.draft.notes = clone(curNotes()); return S.draft.notes; };
+const noteDevs = id => S.devices.filter(d => ((S.classDraft[d.id] || {}).notes || []).includes(id));
+const tplHtml = text => h(text).replace(/#/g, '<b style="color:var(--pri)">＿</b>').replace(/〇/g, '<b style="color:var(--pri)">〇</b>');
+function notesLeftHtml() {
+  const list = curNotes();
+  const cats = [...new Set(NOTE_CATS.concat(list.map(n => n.cat || 'その他')))];
+  return `<p class="muted">iPhone の記事欄の「＋ 定型文を追加」で出る文です。# は入力欄、〇 は選択肢（無ければ入力欄）になります。様式・出す条件に当てはまる機器にだけ出ます。</p>
+    <div class="tlist">${cats.map(c => {
+      const items = list.map((n, i) => ({ n, i })).filter(x => (x.n.cat || 'その他') === c);
+      if (!items.length) return '';
+      const gk = 'nt:' + c;
+      const open = S.grp[gk] != null ? S.grp[gk] : true;
+      return `<div class="grp" data-act="grp" data-g="${h(gk)}"><span class="arr">${open ? '▾' : '›'}</span>${h(c)}<span class="gc">${items.length} 件</span></div>
+        ${open ? `<div class="grp-body">${items.map(({ n, i }) => `<div class="t dev ${i === S.nt.sel ? 'on' : ''}" data-act="ntsel" data-i="${i}">
+          <span class="cnt">${n.base ? h(n.base) : 'すべて'}・${noteDevs(n.id).length} 台</span><div class="nm" style="font-weight:400">${tplHtml(n.text) || '（文が空）'}</div>
+          ${(n.when || []).length ? `<div class="cond">条件：${h(n.when.map(condText).join('、かつ '))}</div>` : ''}</div>`).join('')}</div>` : ''}`;
+    }).join('') || '<p class="muted">まだありません</p>'}</div>
+    <div class="row"><button class="small" data-act="ntadd">＋ 定型文を追加</button><button class="small" data-act="ntdup">複製</button>
+      <button class="small" data-act="ntup">↑</button><button class="small" data-act="ntdown">↓</button><button class="small del" data-act="ntdel">削除</button></div>
+    <h3>まとめて入れ替える</h3>
+    <div class="row"><label>CSV から取り込む</label><input type="file" accept=".csv,text/csv" data-ntimport="1"></div>
+    <div class="row"><label>何行目まで</label><input id="nt-rows" type="number" min="2" value="30" style="width:70px"><span class="muted">（1行目は見出し。A列＝分類、D列＝型、G列＝種類、H列＝選択肢「〇の文言「…」」・出す条件「型番「…」」「貴社計器番号「…」」）</span></div>
+    <div class="row"><button class="small" data-act="ntreset">アプリの初期値に戻す</button></div>`;
+}
+function notesMidHtml() {
+  const list = curNotes();
+  const n = list[S.nt.sel];
+  if (!n) return '<div class="card"><h2>記事の定型文</h2><p class="muted">左で定型文を選ぶか、「＋ 定型文を追加」で作ってください。</p></div>';
+  const cats = [...new Set(NOTE_CATS.concat(list.map(x => x.cat || 'その他')))];
+  const devs = noteDevs(n.id);
+  const nph = (n.text.match(/#/g) || []).length, nch = (n.text.match(/〇/g) || []).length;
+  return `<div class="card"><h2>記事の定型文</h2>
+    <div class="row"><label>分類</label><input data-nf="cat" value="${h(n.cat || '')}" list="nt-cats" style="width:160px"><datalist id="nt-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist>
+      <label>様式</label><select data-nf="base">${['', ...KIND_ORDER].map(k => `<option value="${h(k)}" ${k === (n.base || '') ? 'selected' : ''}>${k ? h(k) : 'すべて'}</option>`).join('')}</select></div>
+    <div class="row"><label>型</label><input data-nf="text" value="${h(n.text)}" style="flex:1" placeholder="例：時刻修正実施（#分〇）"></div>
+    <p class="muted" style="margin:2px 0">「#」＝iPhone で値を入れる所（${nph} か所）、「〇」＝選択肢から選ぶ所（${nch} か所）。半角・全角も、報告書に出る文字そのままです。</p>
+    <div class="row"><label>選択肢</label><input data-nf="choices" value="${h((n.choices || []).join('、'))}" style="flex:1" placeholder="例：進み、遅れ（、で区切る。〇 が無ければ使いません）"></div>
+    <div class="muted" id="nt-prev">iPhone での見え方：${tplHtml(n.text)}</div>
+    <h3>出す条件 <span class="muted">すべて満たす機器にだけ出す（無ければ様式の機器すべて）</span></h3>
+    ${(n.when || []).map((c, ci) => `<div class="cond-row">
+      <select data-ncf="${ci}" data-k="field">${Object.entries(S.defs.condFields).map(([k, v]) => `<option value="${k}" ${c.field === k ? 'selected' : ''}>${h(v)}</option>`).join('')}</select>
+      <select data-ncf="${ci}" data-k="op">${Object.entries(S.defs.condOps).map(([k, v]) => `<option value="${k}" ${c.op === k ? 'selected' : ''}>${h(v)}</option>`).join('')}</select>
+      <input data-ncf="${ci}" data-k="values" value="${h((c.values || []).join('、'))}" placeholder="例：C40A" ${['empty', 'notEmpty'].includes(c.op) ? 'disabled' : ''}>
+      <button class="small del" data-act="ntdelcond" data-ci="${ci}">×</button></div>`).join('') || '<p class="muted">条件なし</p>'}
+    <button class="small" data-act="ntaddcond">＋ 条件を追加</button>
+    <h3>この定型文が出る機器（<span id="nt-devn">${devs.length}</span> 台）</h3>
+    <div class="devlist" id="nt-devs">${devHtml(devs)}</div></div>`;
+}
+function renderNotesLive() {
+  const n = curNotes()[S.nt.sel];
+  if (!n) return;
+  const devs = noteDevs(n.id);
+  const a = $('#nt-devs'); if (a) a.innerHTML = devHtml(devs);
+  const c = $('#nt-devn'); if (c) c.textContent = devs.length;
+  const p = $('#nt-prev'); if (p) p.innerHTML = 'iPhone での見え方：' + tplHtml(n.text);
+}
+// CSV（「記事_文字列一覧」の形）を定型文にする。A＝分類、D＝型、G＝種類、H＝選択肢・出す条件
+function parseCsv(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+function notesFromCsv(text, upto) {
+  const rows = parseCsv(text.replace(/^﻿/, ''));
+  const out = [], skipped = [];
+  for (let r = 1; r < Math.min(rows.length, upto); r++) {
+    const c = rows[r];
+    const tpl = String(c[3] || '').trim();
+    if (!tpl) continue;
+    const hh = String(c[7] || '').trim();
+    const n = { id: 'n' + Date.now().toString(36) + r, cat: String(c[0] || '').trim() || 'その他', base: KIND_ORDER.includes(String(c[6] || '').trim()) ? String(c[6]).trim() : '', text: tpl };
+    const m = hh.match(/〇の文言「([^」]+)」/);
+    if (m) n.choices = m[1].split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+    const w = [];
+    const m2 = hh.match(/型番が?「([^」：:]+)/);
+    if (m2) w.push({ field: 'model', op: 'startsWith', values: [m2[1].trim()] });
+    const m3 = hh.match(/貴社計器番号「([^」]+)」/);
+    if (m3) w.push({ field: 'tag', op: 'contains', values: [m3[1].trim()] });
+    if (w.length) n.when = w;
+    if (hh && !m && !w.length) skipped.push(`${r + 1}行目：${hh}`);
+    out.push(n);
+  }
+  return { out, skipped };
+}
+
 // ---- 写真・画像（機器の写真＝iPhone で撮るものと同じ／手順画像＝手順ボタンで出す画像）----
 //   写真は設定（下書き・本番に反映）とは別で、追加・削除するとすぐサーバー（Googleドライブ）に入る
 S.ph = { mode: 'dev', dev: '', man: '', list: null, err: '' };
@@ -861,6 +963,12 @@ function impact() {
     else if (JSON.stringify(q) !== JSON.stringify(p)) typeChanges.push(`手順「${p.label}」の設定`);
   });
   pubP.filter(q => !(S.draft.procs || []).some(p => p.key === q.key)).forEach(q => typeChanges.push(`手順「${q.label}」を削除`));
+  // 記事の定型文（本番に無ければアプリの初期値と比べる）
+  const pubN = (effPublished() || {}).notes || (S.defs.defaults && S.defs.defaults.notes) || [];
+  if (S.draft.notes && JSON.stringify(pubN) !== JSON.stringify(S.draft.notes)) {
+    const add = S.draft.notes.filter(n => !pubN.some(q => q.id === n.id)).length, del = pubN.filter(q => !S.draft.notes.some(n => n.id === q.id)).length;
+    typeChanges.push(`記事の定型文（${S.draft.notes.length} 件${add ? `・追加 ${add}` : ''}${del ? `・削除 ${del}` : ''}${!add && !del ? '・内容や並びの変更' : ''}）`);
+  }
   const pubC = (effPublished() || {}).customs || [];
   (S.draft.customs || []).forEach(c => {
     const p = pubC.find(x => x.id === c.id);
@@ -902,6 +1010,10 @@ function validate() {
     if (keys.has(s.key)) errs.push(`シリーズのキーが重複しています（${s.key}）`);
     if (s.key === 'common') errs.push('シリーズのキー「common」は共通の画像に使うため使えません');
     keys.add(s.key);
+  });
+  (S.draft.notes || []).forEach((n, i) => {
+    if (!String(n.text || '').trim()) errs.push(`記事の定型文 ${i + 1} 番目の型（文）が空です`);
+    (n.when || []).forEach(c => { if (!['empty', 'notEmpty'].includes(c.op) && !(c.values || []).some(v => String(v).trim())) errs.push(`定型文「${n.text}」に値の入っていない条件があります`); });
   });
   (S.draft.procs || []).forEach((p, i) => {
     if (!String(p.label || '').trim()) errs.push(`追加した手順 ${i + 1} 番目に名前がありません`);
@@ -1036,6 +1148,39 @@ document.addEventListener('click', async e => {
     const key = 'p' + Date.now().toString(36);
     P.push({ key, label: '点検手順', cat: 'inspect', bases: [] });
     S.mx.sel = { t: 'proc', key }; renderLeft(); renderMid(); changed();
+  }
+  // ---- 記事の定型文 ----
+  else if (act === 'ntsel') { S.nt.sel = +b.dataset.i; renderLeft(); renderMid(); }
+  else if (act === 'ntadd' || act === 'ntdup') {
+    const L = ensureNotes();
+    const src = L[S.nt.sel];
+    const n = act === 'ntdup' && src ? Object.assign(clone(src), { id: 'n' + Date.now().toString(36) }) : { id: 'n' + Date.now().toString(36), cat: (src && src.cat) || 'その他', base: (src && src.base) || '', text: '' };
+    L.splice(src ? S.nt.sel + 1 : L.length, 0, n); S.nt.sel = src ? S.nt.sel + 1 : L.length - 1;
+    renderLeft(); renderMid(); changed();
+  }
+  else if (act === 'ntdel' || act === 'ntup' || act === 'ntdown') {
+    const L = ensureNotes(), i = S.nt.sel;
+    if (!L[i]) return;
+    if (act === 'ntdel') { if (!confirm(`定型文「${L[i].text}」を削除します（入力済みの記事の文は消えません）。よろしいですか？`)) return; L.splice(i, 1); S.nt.sel = Math.max(0, Math.min(i, L.length - 1)); }
+    else {
+      // 同じ分類の中で1つ上・下と入れ替える（一覧は分類ごとにまとめて出しているため）
+      const step = act === 'ntup' ? -1 : 1; let j = i + step;
+      while (j >= 0 && j < L.length && (L[j].cat || 'その他') !== (L[i].cat || 'その他')) j += step;
+      if (j < 0 || j >= L.length) return;
+      [L[i], L[j]] = [L[j], L[i]]; S.nt.sel = j;
+    }
+    renderLeft(); renderMid(); changed();
+  }
+  else if (act === 'ntaddcond' || act === 'ntdelcond') {
+    const n = ensureNotes()[S.nt.sel]; if (!n) return;
+    n.when = n.when || [];
+    if (act === 'ntaddcond') n.when.push({ field: 'model', op: 'startsWith', values: [] }); else n.when.splice(+b.dataset.ci, 1);
+    if (!n.when.length) delete n.when;
+    renderMid(); changed();
+  }
+  else if (act === 'ntreset') {
+    if (!confirm('記事の定型文を、アプリの初期値（CSV の1～30行目から作ったもの）に戻します。よろしいですか？（本番に反映するまで iPhone は変わりません）')) return;
+    delete S.draft.notes; S.nt.sel = 0; renderLeft(); renderMid(); changed();
   }
   else if (act === 'addPCond' || act === 'delPCond') {
     const p = S.mx.sel && (S.draft.procs || []).find(x => x.key === S.mx.sel.key);
@@ -1178,6 +1323,17 @@ document.addEventListener('input', e => {
     changed(); renderLeftSoon();
     return;
   }
+  // 記事の定型文の欄（入力中は欄を作り直さない）
+  if ((t.dataset.nf && t.dataset.nf !== 'base') || (t.dataset.ncf != null && t.dataset.k === 'values')) {
+    if (!S.draft) return;
+    const n = ensureNotes()[S.nt.sel];
+    if (!n) return;
+    if (t.dataset.nf === 'choices') { const v = t.value.split(/[、,，]/).map(x => x.trim()).filter(Boolean); if (v.length) n.choices = v; else delete n.choices; }
+    else if (t.dataset.nf) n[t.dataset.nf] = t.dataset.nf === 'text' ? t.value : t.value.trim();
+    else { const c = n.when && n.when[+t.dataset.ncf]; if (c) c.values = t.value.split(/[、,，]/).map(x => x.trim()).filter(Boolean); }
+    changed(); renderNotesLive();
+    return;
+  }
   // 追加した手順の条件の値（入力中は欄を作り直さない）
   if (t.dataset.pcf != null && t.dataset.k === 'values' && S.draft && S.mx.sel && S.mx.sel.t === 'proc') {
     const p = (S.draft.procs || []).find(x => x.key === S.mx.sel.key);
@@ -1206,12 +1362,36 @@ document.addEventListener('input', e => {
     changed(); renderLeftSoon();
   }
 });
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   const t = e.target;
   const T = S.draft && S.draft.types[S.sel];
   if (t.id === 'pvdev' || t.id === 'pvmode' || t.id === 'pvdetails') { updatePreview(); return; }
   if (t.dataset.phadd) { const files = [...(t.files || [])]; t.value = ''; addPhotoFiles(t.dataset.phadd, files); return; }
   if (t.dataset.mxadd) { const files = [...(t.files || [])]; t.value = ''; addManualFiles(t.dataset.mxadd, files); return; }
+  // 記事の定型文：CSV から取り込む（UTF-8。読めなければ Shift_JIS で読み直す）
+  if (t.dataset.ntimport) {
+    const file = t.files && t.files[0]; t.value = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    let text = new TextDecoder('utf-8').decode(buf);
+    if (text.includes('�')) text = new TextDecoder('shift_jis').decode(buf);
+    const upto = Math.max(2, Number(($('#nt-rows') || {}).value) || 30);
+    const r = notesFromCsv(text, upto);
+    if (!r.out.length) { alert('取り込める行がありませんでした（D列＝型が空です）。'); return; }
+    if (!confirm(`CSV の2～${upto}行目から、定型文 ${r.out.length} 件を取り込みます。今の定型文は置き換わります。${r.skipped.length ? `\n\nH列のうち、選択肢・出す条件として読めなかったもの（使いません）：\n${r.skipped.slice(0, 15).join('\n')}${r.skipped.length > 15 ? '\nほか' : ''}` : ''}\n\nよろしいですか？（本番に反映するまで iPhone は変わりません）`)) return;
+    S.draft.notes = r.out; S.nt.sel = 0; renderLeft(); renderMid(); changed();
+    return;
+  }
+  if ((t.dataset.nf === 'base') && S.draft) { const n = ensureNotes()[S.nt.sel]; if (n) { n.base = t.value; renderLeft(); changed(); } return; }
+  if (t.dataset.nf && S.draft) { renderLeft(); return; }   // 文字の欄から離れた：左の一覧を書き直す
+  if (t.dataset.ncf != null && (t.dataset.k === 'field' || t.dataset.k === 'op') && S.draft) {
+    const n = ensureNotes()[S.nt.sel]; const c = n && n.when && n.when[+t.dataset.ncf];
+    if (!c) return;
+    c[t.dataset.k] = t.value;
+    if (t.dataset.k === 'op' && ['empty', 'notEmpty'].includes(t.value)) c.values = [];
+    renderMid(); changed();
+    return;
+  }
   // 追加した手順の条件の項目・比べ方
   if (t.dataset.pcf != null && (t.dataset.k === 'field' || t.dataset.k === 'op') && S.draft && S.mx.sel && S.mx.sel.t === 'proc') {
     const p = (S.draft.procs || []).find(x => x.key === S.mx.sel.key);
