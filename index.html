@@ -214,10 +214,19 @@ textarea.memo { display: block; width: 100%; min-height: 110px; }
 .nline .nt:disabled { opacity: 1; }
 .nline .nb { flex: none; min-width: 34px; border: 1px solid var(--line); border-radius: 8px; background: #f4f6f8; font-size: 13px; padding: 4px 6px; }
 .nline .nb.del { color: var(--ng); }
+.nbadge { display: inline-block; font-size: 10.5px; font-weight: 700; border-radius: 99px; padding: 0 6px; margin-right: 5px; vertical-align: 1px; color: #fff; background: #8a96a3; }
+.nbadge.out { background: #c62828; } .nbadge.near { background: #b26a00; } .nbadge.tpl { background: #23804d; } .nbadge.auto { background: #5d6b78; }
+.nline.prev { flex-wrap: wrap; }
+.nline.prev .nt { flex: 1 1 100%; padding: 4px 2px; font-size: 13px; }
+.nline .nbs { display: flex; gap: 4px; margin-left: auto; }
+.nline .nb.pri { background: var(--pri); color: #fff; border-color: var(--pri); }
+.nnear { color: var(--pri); font-size: 12.5px; margin-top: 2px; }
 .prevnote { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: #f7f9fb; }
 .prevnote summary { font-weight: 700; font-size: 14px; padding: 4px 0; }
 .tplpick .box { max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .modal.tplpick { align-items: stretch; }
+.tplhead { position: sticky; top: -16px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; margin: -16px -16px 6px; padding: 12px 16px 8px; border-bottom: 1px solid var(--line); }
+.tplx { flex: none; border: 1px solid var(--line); border-radius: 99px; background: #f4f6f8; padding: 6px 12px; font-size: 14px; }
 .tplcat { font-weight: 700; margin: 10px 0 4px; color: var(--sub); font-size: 13px; }
 .tplitem { display: block; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 9px 10px; margin: 4px 0; font-size: 14px; line-height: 1.4; }
 .tplitem i { font-style: normal; color: var(--pri); font-weight: 700; }
@@ -367,8 +376,8 @@ const DEFAULT_CONFIG = /*CONFIG_DEFAULT_BEGIN*/{
     {"id":"n24","cat":"不具合","base":"調節弁","text":"開度計表示部窓破損"},
     {"id":"n25","cat":"不具合","base":"計器","text":"ENTERｷｰ,DISPｷｰ,矢印ｷｰの反応が鈍い状態です。","when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
     {"id":"n26","cat":"不具合","base":"計器","text":"本器は操作を行う機会が少ないため、現時点で運用上の問題はありません。"},
-    {"id":"n27","cat":"その他","base":"計器","text":"ﾒｰｶｰ販売終了製品のため、同形式でのご購入はできません。","when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
-    {"id":"n28","cat":"その他","base":"計器","text":"また、製造中止から10年以上経過しているため、修理対応も終了しております。","when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
+    {"id":"n27","cat":"その他","base":"計器","text":"ﾒｰｶｰ販売終了製品のため、同形式でのご購入はできません。","aliases":["※ﾒｰｶｰ廃番機種のため同形式の購入は出来ません。"],"when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
+    {"id":"n28","cat":"その他","base":"計器","text":"また、製造中止から10年以上経過しているため、修理対応も終了しております。","aliases":["また、製造中止後10年以上経過しているため修理不可となります。"],"when":[{"field":"model","op":"startsWith","values":["C40A"]}]},
     {"id":"n29","cat":"その他","base":"計器","text":"なお、代替機種もございません。"}
   ]
 }/*CONFIG_DEFAULT_END*/;
@@ -406,7 +415,8 @@ function validConfig(c) {
   if (c.procs != null && !(Array.isArray(c.procs) && c.procs.every(okProc) && new Set(c.procs.map(p => p.key)).size === c.procs.length)) return null;
   // 記事の定型文（notes）：{ id, cat（分類）, base（様式。空ならすべて）, text（型。#＝入力、〇＝選択肢から選ぶ）, choices, when（出す条件） }
   const okNote = n => isObj(n) && typeof n.id === 'string' && n.id && typeof n.text === 'string' && okStr(n.cat) &&
-    (n.base == null || n.base === '' || Object.values(KIND).includes(n.base)) && (n.choices == null || isStrArr(n.choices)) && okWhen(n.when);
+    (n.base == null || n.base === '' || Object.values(KIND).includes(n.base)) && (n.choices == null || isStrArr(n.choices)) && okWhen(n.when) &&
+    (n.aliases == null || isStrArr(n.aliases));   // aliases：前の書き方（言い換え）。前回の記事がこれと同じなら、この定型文で入れられる
   if (c.notes != null && !(Array.isArray(c.notes) && c.notes.every(okNote) && new Set(c.notes.map(n => n.id)).size === c.notes.length)) return null;
   return c;
 }
@@ -517,6 +527,9 @@ let drafts = store.get('drafts', {});      // 機器id → { data, rev, pending,
 let memos = store.get('memos', {});        // 工場名 → { text, at, by }（共有メモ。サーバーの別シートにあり、初期化しても消えない）
 let memoDrafts = store.get('memoDrafts', {});  // 工場名 → 保存前の入力（圏外や途中で閉じても消えないよう端末に残す）
 let notes = store.get('notes', {});          // 機器ID → { text, at, by, flag, flagAt, flagBy }（機器メモ・フラグ。Excelに書かず、初期化しても消えない）
+// 「送信中」の印（点検シール・タッチパネル時刻の元）は、アプリを開き直したら外す。送信の途中でアプリが閉じられると、
+//   印が付いたまま保存され、一覧を更新してもサーバーの内容で直らなくなるため（点検シールが勝手に ON のまま残る不具合の対策）
+Object.keys(notes).forEach(id => { const n = notes[id]; if (n && (n.sealPending || n.clockSrcPending)) { delete n.sealPending; delete n.sealPendingAt; delete n.clockSrcPending; } });
 let noteDrafts = store.get('noteDrafts', {}); // 機器ID → 保存前の機器メモ
 let archives = store.get('archives', []);       // 過去点検データの一覧 [{ key, plant, year, closedAt, closedBy, count }]
 let arch = null;                                // 開いている過去点検データ { key, plant, year, closedAt, closedBy, devices }（見るだけ。端末には保存しない）
@@ -651,7 +664,9 @@ async function refresh(quiet) {
       notes = j.notes;
       Object.keys(old).forEach(id => {
         const o = old[id], n = notes[id] || {};
-        if (o && (o.sealPending || (o.sealAt && String(o.sealAt) > String(j.now || '')))) notes[id] = Object.assign({}, n, { seal: o.seal, sealAt: o.sealAt, sealBy: o.sealBy, sealPending: o.sealPending });
+        //   （送信中でも 2 分たっても返事が無いものは、失敗とみなしてサーバーの内容に従う）
+        const pend = o && o.sealPending && Date.now() - (o.sealPendingAt || 0) < 120000;
+        if (o && (pend || (o.sealAt && String(o.sealAt) > String(j.now || '')))) notes[id] = Object.assign({}, n, { seal: o.seal, sealAt: o.sealAt, sealBy: o.sealBy }, pend ? { sealPending: true, sealPendingAt: o.sealPendingAt } : {});
         // タッチパネル時刻の元も同じ考え方（送信中・一覧より後に記録したものだけ残す）
         if (o && ((o.clockSrcPending && Object.keys(o.clockSrcPending).length) || (o.clockSrcAt && String(o.clockSrcAt) > String(j.now || '')))) notes[id] = Object.assign({}, notes[id] || {}, { clockSrc: o.clockSrc, clockSrcAt: o.clockSrcAt, clockSrcBy: o.clockSrcBy, clockSrcPending: o.clockSrcPending });
       });
@@ -833,21 +848,72 @@ function tplMatch(d, line) {
   }
   return null;
 }
+// ---- 記事の1行が定型文と同じ種類か（前回の記事を入れるとき・記事の行の印・PC の 11_定型文外の一覧 と同じ考え方）----
+//   tpl＝定型文と同じ形、alias＝定型文の「前の書き方（言い換え）」と同じ、similar＝似ている（表記ゆれ）、auto＝PV・時刻合わせの自動の文、none＝定型文に無い
+//   比べるときは、全角半角をそろえ、空白・句読点・記号の違いを無視し、数字は # とみなす（＝骨格）
+const noteSkel = s => String(s || '').normalize('NFKC').replace(/\d+(\.\d+)?/g, '#').replace(/[\s、。，．,.・:：()（）\[\]［］「」→\-ー－~～※]/g, '').toUpperCase();
+const NOTE_SIMILAR = 0.75;   // 似ている度合い（2文字ずつの組の重なり）がこれ以上なら「似ている」
+function noteDice(a, b) {
+  const g = s => { const m = new Set(); for (let i = 0; i < s.length - 1; i++) m.add(s.slice(i, i + 2)); return m; };
+  const A = g(a), B = g(b);
+  if (!A.size || !B.size) return a && a === b ? 1 : 0;
+  let c = 0; A.forEach(x => { if (B.has(x)) c++; });
+  return 2 * c / (A.size + B.size);
+}
+const isAutoNote = line => /PVﾌｨﾙﾀ|PVﾊﾞｲｱｽ|検査時PV|^[\s　]*CH\d+[：:]/.test(line) || CLOCK_NOTE_RE.test(line);
+// 前の文から、定型文の # に入れる数字（順番に）と 〇 の選択肢（文に含まれるもの）を拾う
+function guessVals(t, line) {
+  const s = String(line).normalize('NFKC');
+  const nums = s.match(/\d+(\.\d+)?/g) || [];
+  let k = 0;
+  return tplParts(t).filter(p => p === '#' || p === '〇').map(p => p === '#' ? (nums[k++] || '') : ((t.choices || []).find(c => s.includes(String(c).normalize('NFKC'))) || ''));
+}
+function noteJudge(d, line) {
+  const m = tplMatch(d, line);
+  if (m) return { kind: 'tpl', t: m.t, vals: m.vals };
+  if (isAutoNote(line)) return { kind: 'auto' };
+  const sk = noteSkel(line);
+  const cands = noteTpls().filter(t => tplOk(t, d));
+  const a = cands.find(t => (t.aliases || []).some(x => noteSkel(x) === sk));
+  if (a) return { kind: 'alias', t: a, vals: guessVals(a, line) };
+  let best = null, bs = 0;
+  cands.forEach(t => { const sc = noteDice(noteSkel(t.text.replace(/〇/g, '')), sk); if (sc > bs) { bs = sc; best = t; } });
+  if (best && bs >= NOTE_SIMILAR) return { kind: 'similar', t: best, vals: guessVals(best, line), score: bs };
+  return { kind: 'none', t: best, score: bs };
+}
+const JUDGE_LABEL = { tpl: '定型文', alias: '言い換えあり', similar: '似た定型文あり', auto: '自動', none: '定型文外' };
 function noteLinesHtml(d, data, editable) {
   const lines = noteLinesOf(data);
   const dis = editable ? '' : 'disabled';
-  return lines.length ? lines.map((l, n) => `<div class="nline"><button type="button" class="nt" data-act="nedit" data-n="${n}" ${dis}>${h(l)}</button>
-      ${editable ? `<button type="button" class="nb" data-act="nup" data-n="${n}" ${n ? '' : 'disabled'} aria-label="上へ">↑</button><button type="button" class="nb del" data-act="ndel" data-n="${n}" aria-label="削除">×</button>` : ''}</div>`).join('')
-    : '<p class="muted" style="margin:4px 0">まだありません</p>';
+  return lines.length ? lines.map((l, n) => {
+    const j = noteJudge(d, l);
+    // 定型文で作った行には印を付けない。自動の文は「自動」、それ以外は「定型文外」（言い換え・似た定型文があれば、押すと置き換えられる）
+    const badge = j.kind === 'tpl' ? '' : `<span class="nbadge ${j.kind === 'auto' ? 'auto' : 'out'}">${j.kind === 'auto' ? '自動' : '定型文外'}</span>`;
+    return `<div class="nline"><button type="button" class="nt" data-act="nedit" data-n="${n}" ${dis}>${badge}${h(l)}</button>
+      ${editable ? `<button type="button" class="nb" data-act="nup" data-n="${n}" ${n ? '' : 'disabled'} aria-label="上へ">↑</button><button type="button" class="nb del" data-act="ndel" data-n="${n}" aria-label="削除">×</button>` : ''}</div>`;
+  }).join('') : '<p class="muted" style="margin:4px 0">まだありません</p>';
 }
+// 前回の記事。定型文で入れた行（data.prevConv に行番号）は、機器メモへは写さない
 function noteSection(d, data, editable) {
   const prev = (d.info.prev && d.info.prev.note) || [];
+  const conv = new Set(data.prevConv || []);
+  const rest = prev.filter((_, n) => !conv.has(n));
+  const prevRow = (l, n) => {
+    const j = noteJudge(d, l);
+    const done = conv.has(n);
+    const lab = done ? '<span class="nbadge tpl">定型文で入れ済み</span>' : `<span class="nbadge ${j.kind === 'tpl' ? 'tpl' : j.kind === 'auto' ? 'auto' : j.kind === 'none' ? 'out' : 'near'}">${JUDGE_LABEL[j.kind]}</span>`;
+    const near = !done && (j.kind === 'alias' || j.kind === 'similar') ? `<div class="nnear">→ ${h(tplFill(j.t, j.vals.map((v, i) => v || '＿')))}</div>` : '';
+    const btns = !editable || done ? '' : j.kind === 'tpl' ? `<button type="button" class="nb" data-act="nprevtpl" data-n="${n}">記事に入れる</button>`
+      : j.kind === 'alias' || j.kind === 'similar' ? `<button type="button" class="nb pri" data-act="nprevtpl" data-n="${n}">定型文で入れる</button><button type="button" class="nb" data-act="nprev" data-n="${n}">そのまま</button>`
+      : `<button type="button" class="nb" data-act="nprev" data-n="${n}">記事に入れる</button>`;
+    return `<div class="nline prev"><div class="nt">${lab}${h(l)}${near}</div><div class="nbs">${btns}</div></div>`;
+  };
   return `<h3 style="margin-top:14px">記事 <small>定型文から選んで入れます。行を押すと直せます</small></h3>
     <div id="nlines" class="nlines">${noteLinesHtml(d, data, editable)}</div>
     ${editable ? `<div class="grid2"><button type="button" class="btn small primary" data-act="nadd">＋ 定型文を追加</button><button type="button" class="btn small" data-act="nfree">＋ その他（自由入力）</button></div>` : ''}
     ${prev.length ? `<details class="prevnote"><summary>前回の記事（${prev.length} 行）</summary>
-      ${prev.map((l, n) => `<div class="nline"><span class="nt muted">${h(l)}</span>${editable ? `<button type="button" class="nb" data-act="nprev" data-n="${n}">記事に入れる</button>` : ''}</div>`).join('')}
-      ${PREVIEW || view.screen === 'archDetail' ? '' : '<button type="button" class="btn small" data-act="nprevmemo">前回の記事を機器メモに写す</button>'}</details>` : ''}`;
+      ${prev.map(prevRow).join('')}
+      ${PREVIEW || view.screen === 'archDetail' || !rest.length ? '' : `<button type="button" class="btn small" data-act="nprevmemo">${conv.size ? '定型文にしなかった' : ''}前回の記事（${rest.length} 行）を機器メモに写す</button>`}</details>` : ''}`;
 }
 // 定型文を選ぶ → # と 〇 を入れる。pre＝{ t, vals }（直すとき）。できた1行を返す（キャンセルは null）
 function pickTemplate(d, pre) {
@@ -858,7 +924,7 @@ function pickTemplate(d, pre) {
     const list = noteTpls().filter(t => tplOk(t, d));
     const cats = [...new Set(NOTE_CAT_ORDER.concat(list.map(t => t.cat || 'その他')))].filter(c => list.some(t => (t.cat || 'その他') === c));
     const showList = () => {
-      el.innerHTML = `<div class="box"><div class="msg" style="font-weight:700">定型文を選んでください</div>
+      el.innerHTML = `<div class="box"><div class="tplhead"><b>定型文を選んでください</b><button type="button" class="tplx" data-x="cancel">✕ 閉じる</button></div>
         ${cats.map(c => `<div class="tplcat">${h(c)}</div>${list.filter(t => (t.cat || 'その他') === c).map(t =>
           `<button type="button" class="tplitem" data-tpl="${h(t.id)}">${tplParts(t).map(p => p === '#' ? '<i>＿</i>' : p === '〇' ? '<i>〇</i>' : h(p)).join('')}</button>`).join('')}`).join('') || '<p class="muted">この機器の定型文はありません。「その他（自由入力）」を使ってください。</p>'}
         <button class="btn" data-x="cancel">キャンセル</button></div>`;
@@ -873,7 +939,7 @@ function pickTemplate(d, pre) {
         if (p === '〇' && (t.choices || []).length) return `<label>選ぶ<select data-tv="${i}">${['', ...t.choices].map(c => `<option value="${h(c)}" ${c === v ? 'selected' : ''}>${c ? h(c) : '（選択）'}</option>`).join('')}</select></label>`;
         return `<label>${p === '〇' ? '入れる言葉' : '値'} ${i + 1}<input data-tv="${i}" value="${h(v)}" autocomplete="off"></label>`;
       }).filter(Boolean);
-      el.innerHTML = `<div class="box"><div class="msg" style="font-weight:700">${h(t.cat || '')}</div>
+      el.innerHTML = `<div class="box"><div class="tplhead"><b>${h(t.cat || '定型文')}</b><button type="button" class="tplx" data-x="cancel">✕ 閉じる</button></div>
         <div class="tplprev" id="tplprev"></div>
         <div class="grid2">${fields.join('')}</div>
         <button class="btn primary" data-x="ok">記事に入れる</button>
@@ -911,7 +977,10 @@ async function noteAction(act, n) {
   const dr = drafts[view.id];
   if (!d) return;
   if (act === 'nprevmemo') {
-    const prev = ((d.info.prev && d.info.prev.note) || []).join('\n');
+    // 定型文で入れた行は写さない（記事側に定型文として入っているため）
+    const conv = new Set((dr && dr.data.prevConv) || (d.data && d.data.prevConv) || []);
+    const prev = ((d.info.prev && d.info.prev.note) || []).filter((_, i) => !conv.has(i)).join('\n');
+    if (!prev) return;
     const cur = noteDrafts[d.id] != null ? noteDrafts[d.id] : ((notes[d.id] || {}).text || '');
     noteDrafts[d.id] = (cur.replace(/\s+$/, '') + (cur.trim() ? '\n' : '') + '【前回の記事】\n' + prev);
     store.set('noteDrafts', noteDrafts);
@@ -925,10 +994,31 @@ async function noteAction(act, n) {
   let v = null;
   if (act === 'nadd') v = await pickTemplate(d);
   else if (act === 'nfree') { v = await askText('記事に入れる文（その他・自由入力）', ''); if (v != null) v = v.trim(); }
-  else if (act === 'nprev') v = ((d.info.prev && d.info.prev.note) || [])[n];
+  else if (act === 'nprev') v = String(((d.info.prev && d.info.prev.note) || [])[n] || '').trim();
+  else if (act === 'nprevtpl') {
+    // 前回の文を定型文で入れる（同じ形はそのまま、言い換え・似ているは定型文の入力画面を、前回の数字を入れた状態で開く）
+    const line = ((d.info.prev && d.info.prev.note) || [])[n];
+    const j = noteJudge(d, line);
+    if (!j.t) return;
+    const hasSlot = tplParts(j.t).some(p => p === '#' || p === '〇');
+    const out = j.kind === 'tpl' ? line.trim() : hasSlot ? await pickTemplate(d, { t: j.t, vals: j.vals }) : j.t.text;
+    if (out == null) return;
+    editDraft(data => { setNoteLines(data, noteLinesOf(data).concat([out])); data.prevConv = [...new Set((data.prevConv || []).concat([n]))].sort((a, b) => a - b); });
+    return;
+  }
   else if (act === 'nedit') {
-    const m = tplMatch(d, lines[n]);
-    v = m ? await pickTemplate(d, m) : await askText('記事のこの行を直します（空にすると消えます）', lines[n]);
+    const j = noteJudge(d, lines[n]);
+    let m = j.kind === 'tpl' ? { t: j.t, vals: j.vals } : null;
+    // 定型文外の行に、言い換え・似た定型文があれば、定型文に置き換えるか聞く
+    if (!m && (j.kind === 'alias' || j.kind === 'similar')) {
+      const c = await choose(`この行に近い定型文があります。\n「${tplFill(j.t, j.vals.map(x => x || '＿'))}」`, [
+        { key: 'tpl', label: '定型文に置き換える', cls: 'primary' }, { key: 'text', label: '文のまま直す' }, { key: 'cancel', label: 'キャンセル' }]);
+      if (c === 'cancel' || !c) return;
+      if (c === 'tpl') m = { t: j.t, vals: j.vals };
+    }
+    // 入れる値の無い定型文は、入力画面を出さずにそのまま置き換える
+    v = m && j.kind !== 'tpl' && !tplParts(m.t).some(p => p === '#' || p === '〇') ? m.t.text
+      : m ? await pickTemplate(d, m) : await askText('記事のこの行を直します（空にすると消えます）', lines[n]);
     if (v == null) return;
     editDraft(data => { const L = noteLinesOf(data); if (v.trim()) L[n] = v.trim(); else L.splice(n, 1); setNoteLines(data, L); });
     return;
@@ -1109,9 +1199,11 @@ function pvItems(d) {
 }
 const getPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
 const pvInput = (data, it) => String(getPath(data, it.path) || '').trim();
-const pvTokenValue = t => t.slice(t.indexOf('：') + 1);
+// 「ラベル：値」「ラベル:値」「PVﾊﾞｲｱｽ0.0」（2CH以上の定型文の形）から値だけを取り出す
+const pvTokenValue = t => String(t).replace(/^.*?(?:PVﾌｨﾙﾀｰ?|PVﾊﾞｲｱｽ|検査時PV)(?:[（(]CH\d+[）)])?[：:]?/, '');
 
 // 記事の行の中から、その項目の「ラベル：値」を探す。{ i: 行番号, token } か null
+//   前の書き方（全角の：、℃）と、定型文の書き方（半角の:、°C、2CH以上は「CH1:名前 , PVﾊﾞｲｱｽ0.0」）の両方を探す
 function findPvToken(lines, it, n) {
   const find = (re, lineOk) => {
     for (let i = 0; i < lines.length; i++) {
@@ -1122,13 +1214,21 @@ function findPvToken(lines, it, n) {
     return null;
   };
   const ch = it.k + 1;
-  if (it.key === 'filter') return find(/PVﾌｨﾙﾀｰ?：[^\s　]*/);
+  if (it.key === 'filter') return find(/PVﾌｨﾙﾀｰ?[：:][^\s　,，、]*/);
   if (it.key === 'bias') {
-    if (n === 1) return find(/PVﾊﾞｲｱｽ：[^\s　]*/);
-    return find(/PVﾊﾞｲｱｽ：[^\s　]*/, l => new RegExp(`^[\\s　]*CH${ch}[：:]`).test(l)) ||
-      find(new RegExp(`PVﾊﾞｲｱｽ[（(]CH${ch}[）)]：[^\\s　]*`));
+    if (n === 1) return find(/PVﾊﾞｲｱｽ[：:][^\s　,，、]*/);
+    return find(/PVﾊﾞｲｱｽ[：:]?[^\s　,，、]*/, l => new RegExp(`^[\\s　]*CH${ch}[：:]`).test(l)) ||
+      find(new RegExp(`PVﾊﾞｲｱｽ[（(]CH${ch}[）)][：:][^\\s　,，、]*`));
   }
-  return n === 1 ? find(/検査時PV(?:[（(]CH1[）)])?：[^\s　]*/) : find(new RegExp(`検査時PV[（(]CH${ch}[）)]：[^\\s　]*`));
+  return n === 1 ? find(/検査時PV(?:[（(]CH1[）)])?[：:][^\s　,，、]*/) : find(new RegExp(`検査時PV[（(]CH${ch}[）)][：:][^\\s　,，、]*`));
+}
+// 2CH以上の CH の名前（記事か前回の記事の「CH1：R-130缶内温度、PVﾊﾞｲｱｽ：0.0」「CH1:V-411 , PVﾊﾞｲｱｽ0.0」の名前の部分）
+function pvChName(lines, ch) {
+  for (const l of lines) {
+    const m = String(l).match(new RegExp(`^[\\s　]*CH${ch}[：:][\\s　]*(.*)$`));
+    if (m) return m[1].replace(/[\s　]*(?:[、,，][\s　]*)?PVﾊﾞｲｱｽ.*$/, '').replace(/[\s　、,，]+$/, '').trim();
+  }
+  return '';
 }
 
 function pvFields(d, data, editable) {
@@ -1151,58 +1251,81 @@ function pvFields(d, data, editable) {
   return `<div class="grid2 pv">${cells.join('')}</div><p class="muted" style="margin:-4px 0 8px">PV の値は入力すると記事に反映されます。機器に無い項目は「不要」を押してください。</p>`;
 }
 
-// 「不要」にした項目を記事から消す（「CH1：…　PVﾊﾞｲｱｽ：0.0」なら PVﾊﾞｲｱｽ の部分だけ。行が空になれば行ごと）
-function removePvToken(d, data, path) {
-  const it = pvItems(d).find(x => x.path === path);
-  const lines = String(data.note || '') ? String(data.note).split('\n') : [];
-  const f = it && findPvToken(lines, it, nChOf(d));
-  if (!f) return;
-  const rest = lines[f.i].replace(f.token, '').replace(/[\s　]{2,}/g, '　').replace(/^[\s　]+|[\s　]+$/g, '');
-  if (rest) lines[f.i] = rest; else lines.splice(f.i, 1);
-  data.note = lines.join('\n');
-}
+// 「不要」にした項目を記事から消す（PV の行を作り直すと、不要の項目は書かれない）
+function removePvToken(d, data) { applyPv(d, data); }
 
+// PV の行を、記事の定型文の書き方で作り直す（2026-11-27 から）
+//   1CH：「PVﾌｨﾙﾀ:0.5 PVﾊﾞｲｱｽ:0.0 検査時PV:14.7°C」（定型文「PVﾌｨﾙﾀ:# PVﾊﾞｲｱｽ:# 検査時PV:#°C」）
+//   2CH以上：「PVﾌｨﾙﾀ:0.5」、CH ごとに「CH1:名前 , PVﾊﾞｲｱｽ0.0」（定型文「CH#:# , PVﾊﾞｲｱｽ#」）、「検査時PV(CH1):17.9°C 検査時PV(CH2):…」
+//   「不要」の項目・機器種類で出さない項目・値の無い項目は、その部分だけ書かない。℃ は °C にそろえる
+//   値は入力欄の値。入力していない項目は、記事にすでにある値を使う（前の書き方の行から作り直しても値が消えないように）
 function applyPv(d, data) {
   const n = nChOf(d);
   const lines = String(data.note || '') ? String(data.note).split('\n') : [];
-  const add = [];
-  pvItems(d).forEach(it => {
+  const prevLines = (d.info.prev && d.info.prev.note) || [];
+  const items = pvItems(d);
+  const valOf = it => {
+    if (data.pv.na[it.path]) return '';
     const v = pvInput(data, it);
-    if (!v || data.pv.na[it.path]) return;
+    if (v) return v;
     const f = findPvToken(lines, it, n);
-    if (f) {
-      const label = f.token.slice(0, f.token.indexOf('：'));
-      const unit = pvTokenValue(f.token).replace(/^[-+]?[\d.]*/, '');  // 「16.3℃」の ℃ など、元の書き方を残す
-      lines[f.i] = lines[f.i].replace(f.token, `${label}：${v}${unit}`);
-    } else {
-      const label = it.key === 'filter' ? 'PVﾌｨﾙﾀ' : it.key === 'bias' ? (n > 1 ? `PVﾊﾞｲｱｽ（CH${it.k + 1}）` : 'PVﾊﾞｲｱｽ')
-        : (n > 1 ? `検査時PV（CH${it.k + 1}）` : '検査時PV');
-      add.push(`${label}：${v}${it.unit || ''}`);
+    return f ? pvTokenValue(f.token).replace(/(°C|℃|[^\d.+\-])+$/, '').trim() : '';
+  };
+  const unitOf = it => { const u = String(it.unit || ''); return u === '℃' || u === '°C' || u === '' ? '°C' : u; };
+  const get = (key, k) => items.find(it => it.key === key && (k == null || it.k === k));
+  const out = [];
+  const fi = get('filter');
+  const fv = fi ? valOf(fi) : '';
+  if (n === 1) {
+    const parts = [];
+    if (fv) parts.push(`PVﾌｨﾙﾀ:${fv}`);
+    const bi = get('bias', 0), bv = bi ? valOf(bi) : '';
+    if (bv) parts.push(`PVﾊﾞｲｱｽ:${bv}`);
+    const pi = get('pv', 0), pv = pi ? valOf(pi) : '';
+    if (pv) parts.push(`検査時PV:${pv}${unitOf(pi)}`);
+    if (parts.length) out.push(parts.join(' '));
+  } else {
+    if (fv) out.push(`PVﾌｨﾙﾀ:${fv}`);
+    for (let k = 0; k < n; k++) {
+      const bi = get('bias', k), bv = bi ? valOf(bi) : '';
+      const name = pvChName(lines, k + 1) || pvChName(prevLines, k + 1);
+      // PVバイアスが不要・空なら、その部分だけ書かない（CH の名前は残す）
+      if (bv) out.push(`CH${k + 1}:${name} , PVﾊﾞｲｱｽ${bv}`.replace(/: ,/, ' ,'));
+      else if (name) out.push(`CH${k + 1}:${name}`);
     }
-  });
-  if (add.length) {
-    const i = lines.findIndex(l => /PVﾌｨﾙﾀ|PVﾊﾞｲｱｽ|検査時PV/.test(l));
-    if (i >= 0) lines[i] = lines[i].replace(/[\s　]+$/, '') + '　' + add.join('　');
-    else lines.unshift(add.join('　'));
+    const pvs = [];
+    for (let k = 0; k < n; k++) { const pi = get('pv', k), pv = pi ? valOf(pi) : ''; if (pv) pvs.push(`検査時PV(CH${k + 1}):${pv}${unitOf(pi)}`); }
+    if (pvs.length) out.push(pvs.join(' '));
   }
-  data.note = lines.join('\n');
+  // 今ある PV の行（前の書き方・定型文の書き方の両方。2CH以上は CH の行も）を外し、最初にあった場所に作り直した行を入れる
+  const isPvLine = l => /PVﾌｨﾙﾀ|PVﾊﾞｲｱｽ|検査時PV/.test(l) || (n > 1 && /^[\s　]*CH\d+[：:]/.test(l));
+  const at = lines.findIndex(isPvLine);
+  const rest = lines.filter(l => !isPvLine(l));
+  rest.splice(at >= 0 ? Math.min(at, rest.length) : 0, 0, ...out);
+  data.note = rest.join('\n');
 }
 
 // ---- 記録計の時刻合わせ。選ぶと記事の「時刻合わせ」の文を書き換える（無ければ最後に1行足す）----
-const CLOCK_NOTE_RE = /※?時刻合わせ(?:実施|無し)。?(?:[（(][^）)]*[）)])?|※?時計設定\d+(?:分|秒)(?:遅れ|進み)/;
+//   定型文の書き方（2026-11-27 から）：有＝「時刻修正実施（5分遅れ）」（定型文「時刻修正実施（#分〇）」）、無＝記事に書かない（定型文が無いため）
+//   前の書き方（※時刻合わせ実施。（10分遅れ）・※時刻合わせ無し。・時計設定5分遅れ）の行も見つけて書き換える
+const CLOCK_NOTE_RE = /※?時刻合わせ(?:実施|無し)。?(?:[（(][^）)]*[）)])?|※?時計設定\d+(?:分|秒)(?:遅れ|進み)|時刻修正実施[（(][^）)]*[）)]/;
+const clockNowText = c => clockNoteText(c) || (c.done === '無' ? '（時刻合わせ無し：記事には書きません）' : '（有・無を選んでください）');
 function clockNoteText(c) {
-  if (!c.done) return '';
+  if (c.done !== '有') return '';
   const amt = String(c.amount || '').trim();
-  const dev = amt ? `（${amt}${c.unit || '分'}${c.dir || '遅れ'}）` : '';
-  return c.done === '有' ? `※時刻合わせ実施。${dev || `（○${c.unit || '分'}${c.dir || '遅れ'}）`}` : `※時刻合わせ無し。${dev}`;
+  return `時刻修正実施（${amt || '○'}${c.unit || '分'}${c.dir || '遅れ'}）`;
 }
 function applyClock(data) {
+  if (!data.clock.done) return;
   const text = clockNoteText(data.clock);
-  if (!text) return;
   const lines = String(data.note || '') ? String(data.note).split('\n') : [];
   const i = lines.findIndex(l => CLOCK_NOTE_RE.test(l));
-  if (i >= 0) lines[i] = lines[i].replace(CLOCK_NOTE_RE, text);
-  else lines.push(text);
+  if (text) { if (i >= 0) lines[i] = lines[i].replace(CLOCK_NOTE_RE, text); else lines.push(text); }
+  else if (i >= 0) {
+    // 「無」：時刻合わせの文を消す（同じ行にほかの文があれば、その部分だけ残す）
+    const rest = lines[i].replace(CLOCK_NOTE_RE, '').replace(/^[\s　]+|[\s　]+$/g, '');
+    if (rest) lines[i] = rest; else lines.splice(i, 1);
+  }
   data.note = lines.join('\n');
 }
 function clockSection(d, data, editable) {
@@ -1216,7 +1339,7 @@ function clockSection(d, data, editable) {
       <label>ずれの量<input class="num" inputmode="decimal" data-k="clock.amount" value="${h(c.amount)}" placeholder="例 5" ${dis}></label>
       <label>単位<select data-k="clock.unit" ${dis}>${opts(['分', '秒'], c.unit)}</select></label>
     </div>
-    <div class="ptext">(今回)<span id="clock-now">${h(clockNoteText(c) || '（有・無を選んでください）')}</span></div>
+    <div class="ptext">(今回)<span id="clock-now">${h(clockNowText(c))}</span></div>
     <div class="ptext">(前回)${h(prev)}</div>
     ${opt(d, 'clockJst') ? '<button type="button" class="btn small" data-act="jst">日本標準時間</button>' : ''}`;
 }
@@ -1610,17 +1733,17 @@ async function toggleSeal(id) {
   if (!d) return;
   const before = Object.assign({}, notes[id]);
   const seal = !before.seal;
-  notes[id] = Object.assign({}, before, { seal, sealPending: true });
+  notes[id] = Object.assign({}, before, { seal, sealPending: true, sealPendingAt: Date.now() });
   render();
   try {
     const j = await netTask(() => api('setSeal', { id, tag: d.tag, plant: d.plant, seal }));
     // 書き換えるのはシールだけ（応答が遅れて届いても、その間に変わったタッチパネル時刻の元などを古い内容で戻さない）
     const now = Object.assign({}, notes[id]);
-    delete now.sealPending;
+    delete now.sealPending; delete now.sealPendingAt;
     notes[id] = Object.assign(now, { seal: j.note.seal, sealAt: j.note.sealAt, sealBy: j.note.sealBy });
     store.set('notes', notes);
   } catch (e) {
-    notes[id] = Object.assign({}, before, { sealPending: false });
+    notes[id] = Object.assign({}, before, { sealPending: false, sealPendingAt: 0 });
     alert(e.code === 'offline' ? '点検シールの記録には電波が必要です。' : e.message);
   }
   if (view.screen !== 'detail') render();
@@ -2665,7 +2788,7 @@ document.addEventListener('click', async e => {
   else if (act === 'archreopen') reopenArchive();
   else if (act === 'closeplant') closePlant();
   else if (act === 'photo') showPhoto(b.dataset.id, b.dataset.pid);
-  else if (['nadd', 'nfree', 'nprev', 'nedit', 'nup', 'ndel', 'nprevmemo'].includes(act)) noteAction(act, +b.dataset.n);
+  else if (['nadd', 'nfree', 'nprev', 'nprevtpl', 'nedit', 'nup', 'ndel', 'nprevmemo'].includes(act)) noteAction(act, +b.dataset.n);
   else if (act === 'jst') showJst();
   else if (act === 'pvna') {
     const path = b.dataset.path;
@@ -2780,7 +2903,7 @@ function onEdit(e) {
     else if (k.startsWith('clock.')) {
       applyClock(dr.data);
       const cn = $('#clock-now');
-      if (cn) cn.textContent = clockNoteText(dr.data.clock) || '（有・無を選んでください）';
+      if (cn) cn.textContent = clockNowText(dr.data.clock);
     }
     const ta = document.querySelector('textarea[data-k=note]');
     if (ta) ta.value = dr.data.note;

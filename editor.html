@@ -726,7 +726,7 @@ function notesLeftHtml() {
       return `<div class="grp" data-act="grp" data-g="${h(gk)}"><span class="arr">${open ? '▾' : '›'}</span>${h(c)}<span class="gc">${items.length} 件</span></div>
         ${open ? `<div class="grp-body">${items.map(({ n, i }) => `<div class="t dev ${i === S.nt.sel ? 'on' : ''}" data-act="ntsel" data-i="${i}">
           <span class="cnt">${n.base ? h(n.base) : 'すべて'}・${noteDevs(n.id).length} 台</span><div class="nm" style="font-weight:400">${tplHtml(n.text) || '（文が空）'}</div>
-          ${(n.when || []).length ? `<div class="cond">条件：${h(n.when.map(condText).join('、かつ '))}</div>` : ''}</div>`).join('')}</div>` : ''}`;
+          ${(n.when || []).length ? `<div class="cond">条件：${h(n.when.map(condText).join('、かつ '))}</div>` : ''}${(n.aliases || []).length ? `<div class="cond">言い換え ${n.aliases.length} 件</div>` : ''}</div>`).join('')}</div>` : ''}`;
     }).join('') || '<p class="muted">まだありません</p>'}</div>
     <div class="row"><button class="small" data-act="ntadd">＋ 定型文を追加</button><button class="small" data-act="ntdup">複製</button>
       <button class="small" data-act="ntup">↑</button><button class="small" data-act="ntdown">↓</button><button class="small del" data-act="ntdel">削除</button></div>
@@ -749,6 +749,9 @@ function notesMidHtml() {
     <p class="muted" style="margin:2px 0">「#」＝iPhone で値を入れる所（${nph} か所）、「〇」＝選択肢から選ぶ所（${nch} か所）。半角・全角も、報告書に出る文字そのままです。</p>
     <div class="row"><label>選択肢</label><input data-nf="choices" value="${h((n.choices || []).join('、'))}" style="flex:1" placeholder="例：進み、遅れ（、で区切る。〇 が無ければ使いません）"></div>
     <div class="muted" id="nt-prev">iPhone での見え方：${tplHtml(n.text)}</div>
+    <h3>前の書き方（言い換え） <span class="muted">前回の記事がこの書き方なら、iPhone で「定型文で入れる」が出ます（1行に1つ。数字の違い・全角半角・空白・句読点は気にしなくてよい）</span></h3>
+    <textarea data-nf="aliases" rows="3" style="width:100%" placeholder="例：※ﾒｰｶｰ廃番機種のため同形式の購入は出来ません。">${h((n.aliases || []).join('\n'))}</textarea>
+    <p class="muted" style="margin:2px 0">言い換えの候補は、PC の 11_定型文外の一覧.bat の CSV（近い定型文の列）で探せます。</p>
     <h3>出す条件 <span class="muted">すべて満たす機器にだけ出す（無ければ様式の機器すべて）</span></h3>
     ${(n.when || []).map((c, ci) => `<div class="cond-row">
       <select data-ncf="${ci}" data-k="field">${Object.entries(S.defs.condFields).map(([k, v]) => `<option value="${k}" ${c.field === k ? 'selected' : ''}>${h(v)}</option>`).join('')}</select>
@@ -1329,6 +1332,7 @@ document.addEventListener('input', e => {
     const n = ensureNotes()[S.nt.sel];
     if (!n) return;
     if (t.dataset.nf === 'choices') { const v = t.value.split(/[、,，]/).map(x => x.trim()).filter(Boolean); if (v.length) n.choices = v; else delete n.choices; }
+    else if (t.dataset.nf === 'aliases') { const v = t.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (v.length) n.aliases = v; else delete n.aliases; }
     else if (t.dataset.nf) n[t.dataset.nf] = t.dataset.nf === 'text' ? t.value : t.value.trim();
     else { const c = n.when && n.when[+t.dataset.ncf]; if (c) c.values = t.value.split(/[、,，]/).map(x => x.trim()).filter(Boolean); }
     changed(); renderNotesLive();
@@ -1378,7 +1382,7 @@ document.addEventListener('change', async e => {
     const upto = Math.max(2, Number(($('#nt-rows') || {}).value) || 30);
     const r = notesFromCsv(text, upto);
     if (!r.out.length) { alert('取り込める行がありませんでした（D列＝型が空です）。'); return; }
-    if (!confirm(`CSV の2～${upto}行目から、定型文 ${r.out.length} 件を取り込みます。今の定型文は置き換わります。${r.skipped.length ? `\n\nH列のうち、選択肢・出す条件として読めなかったもの（使いません）：\n${r.skipped.slice(0, 15).join('\n')}${r.skipped.length > 15 ? '\nほか' : ''}` : ''}\n\nよろしいですか？（本番に反映するまで iPhone は変わりません）`)) return;
+    if (!confirm(`CSV の2～${upto}行目から、定型文 ${r.out.length} 件を取り込みます。今の定型文は置き換わります（登録した言い換えも消えます）。${r.skipped.length ? `\n\nH列のうち、選択肢・出す条件として読めなかったもの（使いません）：\n${r.skipped.slice(0, 15).join('\n')}${r.skipped.length > 15 ? '\nほか' : ''}` : ''}\n\nよろしいですか？（本番に反映するまで iPhone は変わりません）`)) return;
     S.draft.notes = r.out; S.nt.sel = 0; renderLeft(); renderMid(); changed();
     return;
   }
